@@ -18,7 +18,7 @@ extern "C" {
 * 1. SYSTEM CONSTANTS & ERROR CODES
 =========================================================================
 */
-#define AGENTOS_MAX_THREADS          64
+#define AGENTOS_MAX_THREADS          256
 #define AGENTOS_MAX_LOCKS            128
 #define AGENTOS_MAX_STACK_FRAMES     32
 #define AGENTOS_TX_MAX_UNDO_RECORDS  256

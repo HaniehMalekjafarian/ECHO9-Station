@@ -1,0 +1,35 @@
+name: AgentOS P3 — Multicore Scheduler
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-m3:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y gcc make python3
+      - run: make m3
+  tests-m3:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build-m3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: Functional tests
+            command: make test-m3
+          - check: AddressSanitizer and LeakSanitizer
+            command: make asan-m3
+          - check: ThreadSanitizer
+            command: make tsan-m3
+    name: ${{ matrix.check }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y gcc make python3
+      - run: ${{ matrix.command }}

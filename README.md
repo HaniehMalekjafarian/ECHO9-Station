@@ -22,7 +22,7 @@ AgentOS is developed across five cumulative phases. Each phase introduces new op
 |---|---|---|
 | **P1 — First Contact** | Processes and IPC | Complete the existing ProcessManager and Unix-socket server, implementing request communication, logical PCBs, and process lifecycle management. |
 | **P2 — Concurrent Operations** | Threads and synchronization | Implement a concurrency runtime with deadlock detection, transitive priority inheritance, and transactional rollback under deterministic schedules. |
-| **P3 — Mission Scheduling** | Scheduling and multicore policies | Implement six scheduling algorithms, cooperative preemption, scheduling metrics, deadline handling, and logical multicore comparisons. |
+| **P3 — The Overload** | Multicore scheduling | Build a Linux-style scheduler (deadline, realtime, CFS/EEVDF/MLFQ fair class, idle) with per-CPU runqueues and a load balancer for 1–20 cores, running your Phase 2 runtime on top. |
 | **P4 — Resource Crisis** | Deadlocks and resource allocation | Implement resource-allocation mechanisms, deadlock prevention, Banker's algorithm and graph-based avoidance, deadlock detection, and recovery. |
 | **P5 — Memory and Recovery** | Memory and recovery | Implement memory allocation, segmentation, paging, TLB mechanisms, page replacement, and persistence. |
 

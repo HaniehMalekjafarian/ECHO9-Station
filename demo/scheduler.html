@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ECHO-9 · Multicore Scheduler</title>
+<style>
+:root{color-scheme:dark;--bg:#071322;--panel:#10253d;--border:#2b4d6b;--text:#e8f1fb;--muted:#aabfd3;--blue:#a7cefa;--mint:#6fdfb0;--amber:#ffcc8a;--red:#ffa9a0;--purple:#d7b4ff;--dl:#ff8fa3;--rt:#ffcc8a;--fair:#7cc4ff;--idle:#6b7f95}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,sans-serif}
+main{max-width:1240px;margin:auto;padding:25px}
+.eyebrow{color:#85afd6;letter-spacing:.12em;font-size:12px;font-family:ui-monospace,monospace;font-weight:700}
+h1{margin:.15em 0;font-size:28px}
+h2{margin:0 0 6px;font-size:18px}
+.links{margin:12px 0 20px;display:flex;gap:18px;flex-wrap:wrap}
+.links a{color:var(--blue);text-decoration:none;font-weight:600}
+.links a.active{color:#fff;border-bottom:2px solid var(--blue)}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin:16px 0}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.muted{color:var(--muted);font-size:13px}
+.grid-main{display:grid;grid-template-columns:1.65fr 1fr;gap:16px}
+@media(max-width:960px){.grid-main{grid-template-columns:1fr}}
+button,select{border:1px solid #4779a2;background:#193d5c;color:#fff;cursor:pointer;padding:7px 13px;border-radius:7px;font:inherit;font-size:13px;font-weight:600}
+button:hover{background:#285479}
+button.mint{background:#1d5c41;border-color:#47a274;color:#ccffe2}
+button.danger{background:#5c1d1d;border-color:#a24747;color:#ffd0cc}
+label.ctl{font-size:12px;color:var(--muted);font-family:ui-monospace,monospace;display:flex;align-items:center;gap:8px}
+input[type=range]{accent-color:#7cc4ff;width:150px}
+.metric-box{background:#0d2035;border:1px solid #234360;border-radius:8px;padding:10px 14px;flex:1;min-width:140px}
+.metric-box label{display:block;font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;font-family:ui-monospace,monospace}
+.metric-box strong{font-size:20px;font-family:ui-monospace,monospace;display:block}
+.cores{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:8px;margin-top:10px}
+.core{background:#0b1b2d;border:1px solid #1e3954;border-radius:8px;padding:8px;font-family:ui-monospace,monospace;font-size:11px;position:relative;transition:border-color .2s}
+.core.idle{opacity:.6}
+.core.migr{border-color:var(--purple);box-shadow:0 0 0 1px var(--purple) inset}
+.core .cid{color:var(--muted);display:flex;justify-content:space-between}
+.core .cur{margin:5px 0;padding:4px 6px;border-radius:5px;font-weight:700;font-size:12px;color:#071322;text-align:center;white-space:nowrap;overflow:hidden}
+.core .rq{display:flex;gap:2px;flex-wrap:wrap;min-height:10px}
+.core .rq i{width:7px;height:7px;border-radius:2px;display:inline-block}
+.core .load{height:4px;background:#060e19;border-radius:3px;margin-top:6px;overflow:hidden}
+.core .load b{display:block;height:100%;background:var(--fair)}
+.legend{display:flex;gap:14px;font-size:11px;font-family:ui-monospace,monospace;color:var(--muted);margin-top:8px}
+.legend i{width:9px;height:9px;display:inline-block;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.gantt-wrap{background:#050d18;border:1px solid #1c354d;border-radius:8px;margin-top:10px;overflow:hidden}
+#gantt{width:100%;display:block}
+table{width:100%;border-collapse:collapse;font-family:ui-monospace,monospace;font-size:12px}
+th{color:var(--muted);text-align:left;font-weight:600;font-size:10.5px;text-transform:uppercase;letter-spacing:1px;padding:4px 6px;border-bottom:1px solid #1e3954}
+td{padding:4px 6px;border-bottom:1px solid #132a42}
+td.bar{width:38%}
+td.bar span{display:block;height:8px;border-radius:3px;background:var(--fair)}
+.log-box{background:#050d18;border:1px solid #1c354d;border-radius:8px;padding:10px;height:236px;overflow-y:auto;font-family:ui-monospace,monospace;font-size:11.5px;color:#9ec2e6}
+.log-box div{margin-bottom:3px}
+.l-mig{color:var(--purple)}.l-pi{color:var(--amber)}.l-dl{color:var(--red)}.l-ok{color:var(--mint)}
+</style>
+</head>
+<body>
+<main>
+<div class="eyebrow">AGENTOS // ECHO-9 STATION · PHASE 3</div>
+<h1>Multicore Scheduler &amp; Load Balancer</h1>
+<p class="muted">Linux-style scheduling classes (DEADLINE › FIFO/RR › FAIR › IDLE) on per-CPU runqueues, with a load balancer and P2 priority inheritance running underneath.</p>
+<nav class="links">
+  <a href="/">Mission Control</a><a href="/station">Station View</a><a href="/processes">Process Monitor</a>
+  <a href="/concurrency">Concurrency &amp; Lockdep</a><a href="/scheduler" class="active">Scheduler</a><a href="/workbench">Workbench</a>
+</nav>
+
+<div class="panel row" style="justify-content:space-between">
+  <div class="row">
+    <label class="ctl">CPUs <input type="range" id="ncpu" min="1" max="20" value="8"> <b id="ncpuv">8</b></label>
+    <label class="ctl">Fair class <select id="algo"><option>CFS</option><option>EEVDF</option><option>MLFQ</option></select></label>
+    <label class="ctl">Workload <select id="wl">
+      <option value="mixed">Reactor crisis (mixed)</option><option value="nice">Nice spread −20..19</option>
+      <option value="rt">RT + fair</option><option value="dl">Deadline telemetry</option>
+      <option value="imb">Imbalance (all on CPU 0)</option><option value="burst">Burst / churn</option></select></label>
+  </div>
+  <div class="row">
+    <button class="mint" id="run">▶ Run</button><button id="step">Step</button>
+    <button class="danger" id="burst">Inject burst</button><button id="reset">Reset</button>
+  </div>
+</div>
+
+<div class="row">
+  <div class="metric-box"><label>Tick</label><strong id="m-tick" style="color:var(--blue)">0</strong></div>
+  <div class="metric-box"><label>Runnable / tasks</label><strong id="m-run">0 / 0</strong></div>
+  <div class="metric-box"><label>Interactive p99</label><strong id="m-p99" style="color:var(--mint)">–</strong></div>
+  <div class="metric-box"><label>Fairness (Jain)</label><strong id="m-fair" style="color:var(--mint)">–</strong></div>
+  <div class="metric-box"><label>DL misses</label><strong id="m-dl" style="color:var(--red)">0</strong></div>
+  <div class="metric-box"><label>Migrations</label><strong id="m-mig" style="color:var(--purple)">0</strong></div>
+  <div class="metric-box"><label>Idle while runnable</label><strong id="m-idle" style="color:var(--amber)">0%</strong></div>
+</div>
+
+<div class="grid-main">
+  <div>
+    <div class="panel">
+      <h2>Per-CPU runqueues</h2>
+      <p class="muted">Current task per CPU, its queue (one square per waiting task) and load. Purple outline = a migration landed this tick.</p>
+      <div class="cores" id="cores"></div>
+      <div class="legend"><span><i style="background:var(--dl)"></i>DEADLINE</span><span><i style="background:var(--rt)"></i>FIFO/RR</span><span><i style="background:var(--fair)"></i>FAIR</span><span><i style="background:var(--idle)"></i>IDLE</span><span><i style="background:var(--amber);outline:2px solid #fff"></i>PI-boosted</span></div>
+    </div>
+    <div class="panel">
+      <h2>Dispatch timeline</h2>
+      <p class="muted">Last 80 ticks, one row per CPU. Same workload and seed ⇒ same trace.</p>
+      <div class="gantt-wrap"><canvas id="gantt" height="220"></canvas></div>
+    </div>
+  </div>
+  <div>
+    <div class="panel">
+      <h2 id="fair-title">Fair class · CFS</h2>
+      <p class="muted" id="fair-sub">Lowest vruntime runs next; weight from nice.</p>
+      <table><thead><tr><th>PID</th><th>nice</th><th>weight</th><th id="kcol">vruntime</th><th>CPU share</th></tr></thead><tbody id="fair"></tbody></table>
+    </div>
+    <div class="panel">
+      <h2>Scheduler events</h2>
+      <div class="log-box" id="log"></div>
+    </div>
+  </div>
+</div>
+</main>
+<script>
+"use strict";
+const W=[88761,71755,56483,46273,36291,29154,23254,18705,14949,11916,9548,7620,6100,4904,3906,3121,2501,1991,1586,1277,1024,820,655,526,423,335,272,215,172,137,110,87,70,56,45,36,29,23,18,15];
+const COL={dl:"#ff8fa3",rt:"#ffcc8a",fair:"#7cc4ff",idle:"#6b7f95"};
+const $=id=>document.getElementById(id);
+let S, seed, timer=null, hist=[];
+function rnd(){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return (seed>>>0)/4294967296;}
+function cls(t){return t.policy;}
+function weight(t){return W[t.nice+20];}
+
+function mkTask(o){
+  const t=Object.assign({pid:++S.npid,policy:"fair",nice:0,rt:0,work:20,sleep:0,iot:0,cpu:0,vr:S.minvr,vd:0,lvl:0,used:0,
+    dl:0,dlrun:0,dlper:0,budget:0,boost:0,run:0,born:S.tick,wait:0,lat:[],state:"run",name:"",aff:-1},o);
+  t.vd=t.vr+3*1024/weight(t); t.budget=t.dlrun; S.tasks.push(t);
+  t.cpu=t.aff>=0?t.aff:selectCpu(t); S.rq[t.cpu].push(t); t.readyAt=S.tick; return t;
+}
+function selectCpu(t){let b=0;for(let c=1;c<S.n;c++)if(S.rq[c].length+(S.cur[c]?1:0)<S.rq[b].length+(S.cur[b]?1:0))b=c;return b;}
+
+function load(wl){
+  const n=+$("ncpu").value; seed=0x9e3779b9;
+  S={n,tick:0,npid:0,tasks:[],rq:Array.from({length:n},()=>[]),cur:Array(n).fill(null),minvr:0,mig:0,dlmiss:0,idleRun:0,cpuTicks:0,flash:Array(n).fill(0),algo:$("algo").value};
+  hist=[]; $("log").innerHTML="";
+  const add=(k,o)=>{for(let i=0;i<k;i++)mkTask(Object.assign({},o));};
+  if(wl==="mixed"){
+    mkTask({policy:"dl",name:"LifeSupport",dlrun:2,dlper:6,dl:6,work:999});
+    mkTask({policy:"rt",rt:80,name:"Coolant",work:40,iot:3});
+    mkTask({policy:"fair",nice:10,name:"Telemetry",work:999,lock:true});
+    add(6,{policy:"fair",nice:0,name:"AI-Diag",work:90,iot:5});
+    add(10,{policy:"fair",nice:5,name:"Scrubber",work:220});
+    add(4,{policy:"fair",nice:-5,name:"Nav",work:160,iot:7});
+    add(2,{policy:"idle",name:"Archive",work:999});
+  } else if(wl==="nice"){for(let i=0;i<14;i++)mkTask({nice:-20+i*3,work:999,name:"N"+(-20+i*3)});}
+  else if(wl==="rt"){add(3,{policy:"rt",rt:50,work:30,iot:4,name:"Nav"});add(8,{nice:0,work:200,name:"Batch"});}
+  else if(wl==="dl"){for(let i=0;i<4;i++)mkTask({policy:"dl",dlrun:2+i%2,dlper:8+i*2,dl:8+i*2,work:999,name:"Sensor"+i});add(6,{work:150,name:"Batch"});}
+  else if(wl==="imb"){add(Math.min(24,n*3),{aff:0,work:150,name:"Load"});S.tasks.forEach(t=>t.aff=-1);}
+  else {add(10,{work:40,iot:2,name:"Req"});}
+  log("l-ok",`[init] ${n} CPUs · fair=${S.algo} · ${S.tasks.length} tasks · workload=${wl}`);
+  draw();
+}
+
+function key(t){ // higher = more urgent
+  if(t.policy==="dl")return 3e6-t.dl;
+  if(t.policy==="rt"||t.boost)return 2e6+(t.boost||t.rt);
+  if(t.policy==="fair"){
+    if(S.algo==="EEVDF")return 1e6-t.vd;
+    if(S.algo==="MLFQ")return 1e6-t.lvl*1e4-t.readyAt;
+    return 1e6-t.vr;}
+  return -t.vr;
+}
+function pick(c){const q=S.rq[c].filter(t=>t.state==="run"&&!(t.policy==="dl"&&t.budget<=0));if(!q.length)return null;return q.reduce((a,b)=>key(b)>key(a)?b:a);}
+
+function balance(c){
+  const lens=S.rq.map(q=>q.filter(t=>t.state==="run").length);
+  const busy=lens.indexOf(Math.max(...lens));
+  if(lens[c]===0&&lens[busy]>1){
+    const cand=S.rq[busy].filter(t=>t.state==="run"&&t!==S.cur[busy]&&t.aff<0);
+    if(cand.length){const t=cand[cand.length-1];S.rq[busy].splice(S.rq[busy].indexOf(t),1);t.cpu=c;S.rq[c].push(t);S.mig++;S.flash[c]=3;
+      if(S.mig%4===1)log("l-mig",`[t=${S.tick}] balance: pull pid ${t.pid} (${t.name}) cpu${busy} → cpu${c}`);}
+  }
+}
+
+function tick(){
+  S.tick++;
+  for(const t of S.tasks){
+    if(t.state==="sleep"&&--t.sleep<=0){t.state="run";t.readyAt=S.tick;t.vr=Math.max(t.vr,S.minvr-3);}
+    if(t.policy==="dl"&&S.tick%t.dlper===0){if(t.budget>0&&t.state==="run"){S.dlmiss++;log("l-dl",`[t=${S.tick}] DEADLINE miss pid ${t.pid} (${t.name})`);}t.budget=t.dlrun;t.dl=S.tick+t.dlper;}
+  }
+  for(const t of S.tasks){ // P2 PI bridge: the Telemetry lock holder is boosted while Coolant waits on L_TELEM
+    if(!t.lock||t.state==="done")continue;
+    if(S.tick%23===5){t.boost=80;log("l-pi",`[t=${S.tick}] PI: Coolant blocks on L_TELEM held by pid ${t.pid} (${t.name}) → boosted to RT prio 80`);}
+    else if(t.boost&&S.tick%23===9){t.boost=0;log("l-ok",`[t=${S.tick}] PI: pid ${t.pid} releases L_TELEM, sched_pi_unboost → back to nice ${t.nice}`);}
+  }
+  for(let c=0;c<S.n;c++)balance(c);
+  const picked=[];
+  for(let c=0;c<S.n;c++){const t=pick(c);S.cur[c]=t;picked.push(t?t.pid:0);}
+  let anyIdle=false,runnableWaiting=0;
+  for(let c=0;c<S.n;c++){
+    const t=S.cur[c];S.cpuTicks++;
+    if(!t){anyIdle=true;continue;}
+    if(t.readyAt!==null){t.lat.push(S.tick-t.readyAt);t.readyAt=null;}
+    t.run++;t.work--;t.used++;
+    if(t.policy==="dl")t.budget--;
+    if(t.policy==="fair"||t.policy==="idle"){t.vr+=1024/weight(t)*(t.policy==="idle"?40:1);t.vd=t.vr+3*1024/weight(t);if(t.used%6===0)t.lvl=Math.min(3,t.lvl+1);}
+    if(t.work<=0){t.state="done";S.rq[c].splice(S.rq[c].indexOf(t),1);}
+    else if(t.iot&&t.used%t.iot===0){t.state="sleep";t.sleep=2+Math.floor(rnd()*3);}
+  }
+  for(const t of S.tasks)if(t.state==="run"&&!S.cur.includes(t)&&t.readyAt===null)t.readyAt=S.tick;
+  runnableWaiting=S.tasks.filter(t=>t.state==="run"&&!S.cur.includes(t)).length;
+  if(anyIdle&&runnableWaiting)S.idleRun++;
+  if(S.tick%40===0){const mlfq=S.tasks.filter(t=>t.lvl>0);mlfq.forEach(t=>t.lvl=0);if(S.algo==="MLFQ")log("l-ok",`[t=${S.tick}] MLFQ priority boost: ${mlfq.length} tasks → level 0`);}
+  const fair=S.tasks.filter(t=>t.policy==="fair"&&t.state!=="done");
+  if(fair.length)S.minvr=Math.min(...fair.map(t=>t.vr));
+  hist.push(S.cur.map(t=>t?{c:t.boost?"pi":t.policy,p:t.pid}:null));if(hist.length>80)hist.shift();
+  S.flash=S.flash.map(f=>Math.max(0,f-1));
+  draw();
+}
+
+function log(cls,msg){const d=document.createElement("div");d.className=cls;d.textContent=msg;const L=$("log");L.prepend(d);while(L.children.length>60)L.lastChild.remove();}
+
+function draw(){
+  $("ncpuv").textContent=S.n;$("m-tick").textContent=S.tick;
+  const live=S.tasks.filter(t=>t.state!=="done");
+  $("m-run").textContent=`${live.filter(t=>t.state==="run").length} / ${live.length}`;
+  const lats=S.tasks.filter(t=>t.iot).flatMap(t=>t.lat).sort((a,b)=>a-b);
+  $("m-p99").textContent=lats.length?lats[Math.floor(lats.length*.99)]+" ticks":"–";
+  const fair=live.filter(t=>t.policy==="fair");
+  if(fair.length>1){const x=fair.map(t=>t.run/weight(t)*1024+1e-9);const s=x.reduce((a,b)=>a+b,0),q=x.reduce((a,b)=>a+b*b,0);$("m-fair").textContent=(s*s/(x.length*q)).toFixed(3);}
+  $("m-dl").textContent=S.dlmiss;$("m-mig").textContent=S.mig;
+  $("m-idle").textContent=(S.tick?Math.round(100*S.idleRun/S.tick):0)+"%";
+  $("cores").innerHTML=S.cur.map((t,c)=>{
+    const q=S.rq[c].filter(x=>x.state==="run"&&x!==t);
+    const lw=Math.min(100,q.length*12+(t?15:0));
+    const bg=t?(t.boost?"#ffcc8a;outline:2px solid #fff":COL[cls(t)]):"#1a2d42;color:#6b7f95";
+    return `<div class="core ${t?"":"idle"} ${S.flash[c]?"migr":""}"><div class="cid"><span>CPU ${c}</span><span>rq ${q.length}</span></div>
+      <div class="cur" style="background:${bg}">${t?`${t.pid} ${t.name}`:"idle"}</div>
+      <div class="rq">${q.slice(0,24).map(x=>`<i style="background:${COL[cls(x)]}"></i>`).join("")}</div>
+      <div class="load"><b style="width:${lw}%"></b></div></div>`;}).join("");
+  $("fair-title").textContent="Fair class · "+S.algo;
+  $("fair-sub").textContent={CFS:"Lowest vruntime runs next; weight from nice.",EEVDF:"Earliest virtual deadline among eligible (lag ≥ 0) tasks.",MLFQ:"Lower level first; demoted after its allotment, periodic boost."}[S.algo];
+  $("kcol").textContent={CFS:"vruntime",EEVDF:"v-deadline",MLFQ:"level"}[S.algo];
+  const rows=fair.slice().sort((a,b)=>key(b)-key(a)).slice(0,9);
+  const maxr=Math.max(1,...rows.map(t=>t.run));
+  $("fair").innerHTML=rows.map(t=>`<tr><td>${t.pid}</td><td>${t.nice}</td><td>${weight(t)}</td><td>${S.algo==="MLFQ"?"L"+t.lvl:(S.algo==="EEVDF"?t.vd:t.vr).toFixed(1)}</td><td class="bar"><span style="width:${100*t.run/maxr}%"></span></td></tr>`).join("");
+  drawGantt();
+}
+function drawGantt(){
+  const cv=$("gantt"),ctx=cv.getContext("2d"),w=cv.clientWidth||700,rh=Math.max(8,Math.min(22,200/S.n));
+  cv.width=w*devicePixelRatio;cv.height=(S.n*rh+24)*devicePixelRatio;cv.style.height=(S.n*rh+24)+"px";
+  ctx.scale(devicePixelRatio,devicePixelRatio);ctx.fillStyle="#050d18";ctx.fillRect(0,0,w,S.n*rh+24);
+  const x0=46,cw=(w-x0-8)/80;ctx.font="10px ui-monospace,monospace";
+  for(let c=0;c<S.n;c++){ctx.fillStyle="#6f8aa6";ctx.fillText("cpu"+c,6,c*rh+rh*.7+4);}
+  hist.forEach((col,i)=>col.forEach((e,c)=>{if(!e)return;ctx.fillStyle=e.c==="pi"?"#ffcc8a":COL[e.c];ctx.globalAlpha=e.c==="pi"?1:.85;
+    ctx.fillRect(x0+i*cw,c*rh+4,Math.max(1,cw-1),rh-3);if(e.c==="pi"){ctx.strokeStyle="#fff";ctx.strokeRect(x0+i*cw+.5,c*rh+4.5,Math.max(1,cw-2),rh-4);}}));
+  ctx.globalAlpha=1;ctx.fillStyle="#6f8aa6";ctx.fillText(`t=${Math.max(0,S.tick-hist.length+1)}`,x0,S.n*rh+18);ctx.fillText(`t=${S.tick}`,w-48,S.n*rh+18);
+}
+
+$("ncpu").oninput=()=>{$("ncpuv").textContent=$("ncpu").value;};
+$("ncpu").onchange=$("algo").onchange=$("wl").onchange=$("reset").onclick=()=>load($("wl").value);
+$("step").onclick=()=>tick();
+$("run").onclick=()=>{if(timer){clearInterval(timer);timer=null;$("run").textContent="▶ Run";}else{timer=setInterval(tick,180);$("run").textContent="❚❚ Pause";}};
+$("burst").onclick=()=>{for(let i=0;i<8;i++)mkTask({aff:0,work:25,iot:3,name:"Burst"});S.tasks.forEach(t=>{if(t.name==="Burst")t.aff=-1;});log("l-dl",`[t=${S.tick}] burst: 8 interactive tasks landed on cpu0`);draw();};
+
+// ?cpus=8&algo=CFS&wl=mixed&ticks=120 pre-runs deterministically (used for handout screenshots)
+const P=new URLSearchParams(location.search);
+if(P.get("cpus"))$("ncpu").value=P.get("cpus");
+if(P.get("algo"))$("algo").value=P.get("algo");
+if(P.get("wl"))$("wl").value=P.get("wl");
+load($("wl").value);
+for(let i=0;i<+(P.get("ticks")||0);i++)tick();
+</script>
+</body>
+</html>

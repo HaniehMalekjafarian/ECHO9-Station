@@ -90,3 +90,54 @@ $(M2_BUILD_DIR)/echo9_sim: $(M2_BUILD_DIR)/echo9_sim_main.o $(M2_LIB)
 	$(CC) $(M2_LDFLAGS) $^ -o $@
 
 -include $(M2_OBJECTS:.o=.d)
+
+# ---------------------------------------------------------------------------
+# Phase 3 — multicore scheduler on top of YOUR Phase 2 runtime
+# ---------------------------------------------------------------------------
+M3_BUILD_DIR ?= build/m3
+M3_CFLAGS = -std=c11 -Wall -Wextra -Werror -pedantic -g -Iinclude -pthread $(M3_SANITIZERS)
+M3_LDFLAGS = -pthread -rdynamic $(M3_SANITIZERS)
+M3_CORE = $(M2_MODULES) harness_cpu
+M3_CORE_OBJECTS = $(addprefix $(M3_BUILD_DIR)/,$(addsuffix .o,$(M3_CORE)))
+# Your scheduler: every src/sched_*.c
+M3_SCHED_OBJECTS = $(patsubst src/%.c,$(M3_BUILD_DIR)/%.o,$(wildcard src/sched_*.c))
+M3_LIB = $(M3_BUILD_DIR)/libagentos_core.a
+
+.PHONY: m3 test-m3 asan-m3 tsan-m3
+
+m3: $(M3_BUILD_DIR)/test_atv $(M3_BUILD_DIR)/test_p3_contract $(M3_BUILD_DIR)/test_p3_smoke
+
+test-m3: m3
+	./$(M3_BUILD_DIR)/test_atv
+	./$(M3_BUILD_DIR)/test_p3_contract
+	./$(M3_BUILD_DIR)/test_p3_smoke
+
+asan-m3:
+	$(MAKE) M3_BUILD_DIR=build/m3-asan M3_SANITIZERS=-fsanitize=address,leak test-m3
+
+tsan-m3:
+	$(MAKE) M3_BUILD_DIR=build/m3-tsan M3_SANITIZERS=-fsanitize=thread test-m3
+
+$(M3_BUILD_DIR):
+	mkdir -p $@
+
+$(M3_BUILD_DIR)/%.o: src/%.c Makefile | $(M3_BUILD_DIR)
+	$(CC) $(M3_CFLAGS) -MMD -MP -c $< -o $@
+
+$(M3_BUILD_DIR)/%.o: tests/%.c Makefile | $(M3_BUILD_DIR)
+	$(CC) $(M3_CFLAGS) -MMD -MP -c $< -o $@
+
+$(M3_LIB): $(M3_CORE_OBJECTS)
+	ar rcs $@ $^
+
+$(M3_BUILD_DIR)/test_atv: $(M3_BUILD_DIR)/test_atv_runner.o $(M3_LIB)
+	$(CC) $^ $(M3_LDFLAGS) -o $@
+
+# Contract tests bring their own in-test scheduler, never yours.
+$(M3_BUILD_DIR)/test_p3_contract: $(M3_BUILD_DIR)/test_p3_contract.o $(M3_LIB)
+	$(CC) $^ $(M3_LDFLAGS) -o $@
+
+$(M3_BUILD_DIR)/test_p3_smoke: $(M3_BUILD_DIR)/test_p3_smoke.o $(M3_SCHED_OBJECTS) $(M3_LIB)
+	$(CC) $^ $(M3_LDFLAGS) -o $@
+
+-include $(wildcard $(M3_BUILD_DIR)/*.d)
