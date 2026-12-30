@@ -70,6 +70,22 @@ Read the [Phase 2 handout](handouts/P2_Many_Voices.pdf) for the student-owned mo
 
 In the Ubuntu Dev Container, run `make m2` to build and `make test-m2` to run the 12 public tests. The untouched starter builds, and the tests are expected to fail until the TODOs are implemented.
 
+### Phase 4 — Reactor Crisis
+
+Read the [Phase 4 handout](handouts/P4_Reactor_Crisis.pdf) for the frozen 14-hook resource manager contract (`include/agentos_res.h`), the six deadlock policies (`RES_POLICY_NONE`, `RES_POLICY_PREVENT_ORDER`, `RES_POLICY_PREVENT_ALL_OR_NONE`, `RES_POLICY_AVOID_BANKER`, `RES_POLICY_AVOID_CLAIM_RAG`, and `RES_POLICY_DETECT_RECOVER`), the `D_contrib` victim-selection and `T[...]` rollback rules, the public smoke suite, and the grading rubric.
+
+Implement all 14 hooks in `src/res_*.c` (replacing the starter `src/res_stub.c`), synchronizing internal state using **only** a leaf `pthread_mutex_t` (`rm_lock`). Do not modify instructor-owned headers, harnesses, tests, `Makefile`, CI workflows, or frozen P1–P3 files.
+
+In the Ubuntu Dev Container:
+
+- Run `make m4` to build `test_atv`, `test_p4_contract`, and `test_p4_smoke`.
+- Run `make test-m4` to execute the Phase 2 regression suite, harness contract checks, and the 19 public Phase 4 smoke tests.
+- Run `make asan-m4` and `make tsan-m4` to verify zero memory bugs, leaks, data races, or lock-order inversions (no `sleep()`/`usleep()`/`nanosleep()` or TSan suppressions).
+- Run `make crisis-m4` to exercise the optional, non-gating P3+P4 Reactor Crisis integration bridge (`src/p4_p3_bridge.c`).
+- Run `./build/m4/test_p4_smoke --dump-trace traces` and start `python3 demo/resource_visualizer.py` to inspect your own `trace.json` files at `http://localhost:8768/resources` and `http://localhost:8768/station`.
+
+The untouched upstream starter compiles cleanly (`make m4`), and Phase 4 tests require your completed Phase 2 runtime (`src/agentos_*.c`) — once Phase 2 is in place, `test_p4_contract` passes 12/12 immediately while `test_p4_smoke` is expected to fail until the TODOs in `src/res_*.c` are implemented. Final submission uses the annotated tag `p4-final` (with `P4_StudentID1_StudentID2.pdf` and updated `AI_USE.md`) before `16 Dey 1405, 23:59`.
+
 ### Important technical contracts
 
 The authoritative ProcessManager C interface is `include/process_manager.h`.

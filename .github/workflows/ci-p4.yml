@@ -1,0 +1,45 @@
+name: AgentOS P4 — Reactor Crisis
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-m4:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y gcc make python3
+      - run: make m4
+  tests-m4:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build-m4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: Functional tests
+            command: make test-m4
+          - check: AddressSanitizer and LeakSanitizer
+            command: make asan-m4
+          - check: ThreadSanitizer
+            command: make tsan-m4
+    name: ${{ matrix.check }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y gcc make python3
+      - run: ${{ matrix.command }}
+  crisis-m4:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build-m4
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y gcc make python3
+      - run: make crisis-m4
