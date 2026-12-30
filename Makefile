@@ -141,3 +141,63 @@ $(M3_BUILD_DIR)/test_p3_smoke: $(M3_BUILD_DIR)/test_p3_smoke.o $(M3_SCHED_OBJECT
 	$(CC) $^ $(M3_LDFLAGS) -o $@
 
 -include $(wildcard $(M3_BUILD_DIR)/*.d)
+
+# ---------------------------------------------------------------------------
+# Phase 4 — Reactor Crisis resource manager & deadlock handling
+# ---------------------------------------------------------------------------
+M4_BUILD_DIR ?= build/m4
+M4_CFLAGS = -std=c11 -Wall -Wextra -Werror -pedantic -g -Iinclude -pthread $(M4_SANITIZERS)
+M4_LDFLAGS = -pthread -rdynamic $(M4_SANITIZERS)
+M4_CORE = $(M2_MODULES) harness_res
+M4_CORE_OBJECTS = $(addprefix $(M4_BUILD_DIR)/,$(addsuffix .o,$(M4_CORE)))
+M4_M2_OBJECTS = $(addprefix $(M4_BUILD_DIR)/,$(addsuffix .o,$(M2_MODULES)))
+# Your resource manager: every src/res_*.c
+M4_RES_OBJECTS = $(patsubst src/%.c,$(M4_BUILD_DIR)/%.o,$(wildcard src/res_*.c))
+M4_SCHED_OBJECTS = $(patsubst src/%.c,$(M4_BUILD_DIR)/%.o,$(wildcard src/sched_*.c))
+M4_LIB = $(M4_BUILD_DIR)/libagentos_res_core.a
+
+.PHONY: m4 test-m4 asan-m4 tsan-m4 crisis-m4
+
+m4: $(M4_BUILD_DIR)/test_atv $(M4_BUILD_DIR)/test_p4_contract $(M4_BUILD_DIR)/test_p4_smoke
+
+test-m4: m4
+	./$(M4_BUILD_DIR)/test_atv
+	./$(M4_BUILD_DIR)/test_p4_contract
+	./$(M4_BUILD_DIR)/test_p4_smoke
+
+asan-m4:
+	$(MAKE) M4_BUILD_DIR=build/m4-asan M4_SANITIZERS=-fsanitize=address,leak test-m4
+
+tsan-m4:
+	$(MAKE) M4_BUILD_DIR=build/m4-tsan M4_SANITIZERS=-fsanitize=thread test-m4
+
+crisis-m4: $(M4_BUILD_DIR)/crisis_p3p4
+	./$(M4_BUILD_DIR)/crisis_p3p4
+
+$(M4_BUILD_DIR):
+	mkdir -p $@
+
+$(M4_BUILD_DIR)/%.o: src/%.c Makefile | $(M4_BUILD_DIR)
+	$(CC) $(M4_CFLAGS) -MMD -MP -c $< -o $@
+
+$(M4_BUILD_DIR)/%.o: tests/%.c Makefile | $(M4_BUILD_DIR)
+	$(CC) $(M4_CFLAGS) -MMD -MP -c $< -o $@
+
+$(M4_LIB): $(M4_CORE_OBJECTS)
+	ar rcs $@ $^
+
+$(M4_BUILD_DIR)/test_atv: $(M4_BUILD_DIR)/test_atv_runner.o $(M4_LIB)
+	$(CC) $^ $(M4_LDFLAGS) -o $@
+
+# Contract tests bring their own in-test resource manager, never yours.
+$(M4_BUILD_DIR)/test_p4_contract: $(M4_BUILD_DIR)/test_p4_contract.o $(M4_LIB)
+	$(CC) $^ $(M4_LDFLAGS) -o $@
+
+$(M4_BUILD_DIR)/test_p4_smoke: $(M4_BUILD_DIR)/test_p4_smoke.o $(M4_RES_OBJECTS) $(M4_LIB)
+	$(CC) $^ $(M4_LDFLAGS) -o $@
+
+# P3+P4 integration bridge: deliberately omits harness_cpu.o and harness_res.o.
+$(M4_BUILD_DIR)/crisis_p3p4: $(M4_BUILD_DIR)/p4_p3_bridge.o $(M4_RES_OBJECTS) $(M4_SCHED_OBJECTS) $(M4_M2_OBJECTS)
+	$(CC) $^ $(M4_LDFLAGS) -o $@
+
+-include $(wildcard $(M4_BUILD_DIR)/*.d)

@@ -1,0 +1,1088 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ECHO-9 · Resource Manager &amp; Deadlock Lab</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#071322;--panel:#10253d;--panel2:#0b1b2d;--border:#2b4d6b;--border2:#1c354d;
+  --text:#e8f1fb;--muted:#aabfd3;--blue:#7cc4ff;--blue-soft:#a7cefa;
+  --mint:#6fdfb0;--cyan:#56e6f5;--amber:#ffcc8a;--red:#ff6f80;--red-soft:#ffa9a0;--purple:#d7b4ff;--idle:#6b7f95;
+}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 50% -15%,#143050 0,var(--bg) 52%);color:var(--text);font:14px/1.5 system-ui,-apple-system,sans-serif;min-height:100vh}
+main{max-width:1420px;margin:auto;padding:24px 26px 40px}
+.head-row{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.eyebrow{color:#85afd6;letter-spacing:.12em;font-size:12px;font-family:ui-monospace,monospace;font-weight:700}
+h1{margin:.15em 0 .1em;font-size:28px;letter-spacing:-.02em}
+h2{margin:0 0 6px;font-size:17px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.sub{margin:0;color:var(--muted);font-size:13.5px;max-width:820px}
+.links{margin:12px 0 18px;display:flex;gap:18px;flex-wrap:wrap;align-items:center}
+.links a{color:var(--blue-soft);text-decoration:none;font-weight:600;font-size:14px;padding-bottom:2px}
+.links a:hover{color:#fff}
+.links a.active{color:#fff;border-bottom:2px solid var(--blue)}
+.src-badge{font:700 11px ui-monospace,monospace;letter-spacing:.08em;padding:6px 12px;border-radius:999px;border:1px solid #8a6428;background:#35250d;color:var(--amber);white-space:nowrap}
+.src-badge.trace{border-color:#2f9d7a;background:#10382c;color:var(--mint)}
+.policy-pill{font:700 11px ui-monospace,monospace;padding:6px 10px;border-radius:7px;border:1px solid #2e567a;background:#0a1c30;color:var(--blue-soft);white-space:nowrap}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px 18px;margin:14px 0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.muted{color:var(--muted);font-size:12.5px;margin:0}
+.grid-main{display:grid;grid-template-columns:minmax(0,1.52fr) minmax(320px,1fr);gap:16px;align-items:start}
+@media(max-width:1040px){.grid-main{grid-template-columns:1fr}}
+button,select,.file-btn{border:1px solid #4779a2;background:#193d5c;color:#fff;cursor:pointer;padding:7px 12px;border-radius:7px;font:inherit;font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+button:hover,select:hover,.file-btn:hover{background:#285479}
+button:focus-visible,select:focus-visible,input:focus-visible,.file-btn:focus-within{outline:2px solid var(--cyan);outline-offset:2px}
+button.mint{background:#1d5c41;border-color:#47a274;color:#ccffe2}
+button.mint:hover{background:#247351}
+button.ghost{background:#0e2136;border-color:#2c4d6c;color:var(--muted);padding:5px 10px;font-size:12px}
+button.ghost.on{background:#20476c;border-color:var(--blue);color:#fff}
+.file-btn input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+label.ctl{font-size:11.5px;color:var(--muted);font-family:ui-monospace,monospace;display:flex;align-items:center;gap:7px;text-transform:uppercase;letter-spacing:.05em}
+label.ctl select{text-transform:none;letter-spacing:0;max-width:340px}
+.scrubber{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 14px;background:#0a1c30;border:1px solid #264866;border-radius:8px;margin-top:10px;font:12px ui-monospace,monospace}
+.scrubber input[type=range]{flex:1;min-width:180px;accent-color:var(--mint)}
+.err-banner{display:none;background:#44181e;border:1px solid #a84252;color:#ffd6dc;padding:9px 14px;border-radius:8px;margin:10px 0;font-size:13px}
+.err-banner.show{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.metrics{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;margin:14px 0}
+@media(max-width:1180px){.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:680px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.metric-box{background:#0d2035;border:1px solid #234360;border-radius:9px;padding:10px 12px}
+.metric-box label{display:block;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.09em;font-family:ui-monospace,monospace;margin-bottom:2px}
+.metric-box strong{font-size:19px;font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-safe,.st-recovered{color:var(--mint)}.st-running{color:#d4e7f9}.st-unsafe,.st-waiting{color:var(--amber)}.st-deadlock,.st-stall,.st-err{color:var(--red)}.st-blue{color:var(--blue)}
+.svg-wrap{background:#050d18;border:1px solid var(--border2);border-radius:10px;margin-top:10px;overflow:hidden;position:relative}
+#graphSvg{width:100%;height:auto;display:block}
+.node-hit{cursor:pointer}
+.inspect-bar{background:#081626;border-top:1px solid var(--border2);padding:7px 12px;font:11.5px ui-monospace,monospace;color:#b8d4ed;min-height:30px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.legend{display:flex;gap:13px;flex-wrap:wrap;font:11px ui-monospace,monospace;color:var(--muted);margin-top:9px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px}
+.legend i.dot{border-radius:999px}
+.legend i.line{width:16px;height:3px;border-radius:2px}
+.legend i.dash{width:16px;height:0;border-top:2px dashed var(--cyan);background:none}
+.pill-row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
+.res-chip{background:#091829;border:1px solid #244360;border-radius:7px;padding:4px 9px;font:11.5px ui-monospace,monospace;color:#c9e1f7;display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.res-chip b{color:var(--mint)}.res-chip.empty b{color:var(--amber)}.res-chip .rk{color:#7da6cc;font-size:10px}
+.tbl-scroll{overflow-x:auto;border:1px solid var(--border2);border-radius:8px;background:#081626}
+table{width:100%;border-collapse:collapse;font-family:ui-monospace,monospace;font-size:12px;font-variant-numeric:tabular-nums}
+th{color:var(--muted);text-align:left;font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.08em;padding:7px 9px;border-bottom:1px solid #1e3954;background:#0a1c30;white-space:nowrap}
+td{padding:6px 9px;border-bottom:1px solid #12283e;white-space:nowrap}
+tr:last-child td{border-bottom:none}
+tr.row-dl{background:#2d121a}
+tr.row-step{background:#123347}
+tr.row-zombie td{color:#718497}
+.vec{color:#d8ecff;letter-spacing:.02em}
+.vec.zero{color:#5e758c}
+.vec.req{color:var(--amber);font-weight:700}
+.badge{display:inline-block;padding:2px 6px;border-radius:4px;font:700 10px ui-monospace,monospace;letter-spacing:.04em}
+.b-active{background:#143656;color:var(--blue);border:1px solid #2f6999}
+.b-wait{background:#3a280e;color:var(--amber);border:1px solid #8a6428}
+.b-tx{background:#0d3844;color:var(--cyan);border:1px solid #2b8ca0}
+.b-taint{background:#371b45;color:var(--purple);border:1px solid #7d4799}
+.b-dl{background:#4a141f;color:#ff909e;border:1px solid #b53f52}
+.b-zombie{background:#1f2833;color:#8fa3b5;border:1px solid #445566}
+.b-rb{background:#0b3c47;color:#7cf2ff;border:1px solid #35b2c7}
+.b-kill{background:#4f161f;color:#ffb0ba;border:1px solid #c94b5d}
+.b-cand{background:#332611;color:#ffd08c;border:1px solid #7a5c28}
+.stepper{margin-top:12px;background:#081626;border:1px solid var(--border2);border-radius:9px;padding:11px 13px}
+.stepper-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;font:12px ui-monospace,monospace}
+.seq-steps{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.step-btn{font:11px ui-monospace,monospace;padding:4px 8px;border-radius:6px;background:#0e243a;border:1px solid #274a69;color:#b8d4ed;cursor:pointer}
+.step-btn.active{background:#184a5e;border-color:var(--cyan);color:#e6fbff}
+.step-btn.done{border-color:#2c7a5f;color:var(--mint)}
+.step-detail{margin-top:8px;font:11.5px ui-monospace,monospace;color:#c9e1f7;padding:7px 10px;background:#050d18;border:1px solid #183047;border-radius:6px}
+.formula{font:11.5px ui-monospace,monospace;color:#b7d4ee;background:#071525;border:1px solid #1e3b57;border-radius:7px;padding:7px 10px;margin:8px 0 10px;overflow-wrap:anywhere;line-height:1.6}
+.victim-list{display:flex;flex-direction:column;gap:8px}
+.victim-card{background:#091829;border:1px solid #22405c;border-radius:8px;padding:9px 11px;font:11.5px ui-monospace,monospace}
+.victim-card.chosen-rb{border-color:var(--cyan);background:#0c2633;box-shadow:0 0 0 1px rgba(86,230,245,.25) inset}
+.victim-card.chosen-kill{border-color:var(--red);background:#2b1118;box-shadow:0 0 0 1px rgba(255,111,128,.25) inset}
+.victim-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px}
+.victim-math{color:#a8c3dc;font-size:11px;font-variant-numeric:tabular-nums;line-height:1.45}
+.victim-empty{color:var(--muted);font-size:12.5px;padding:12px;background:#081626;border:1px dashed #254461;border-radius:8px;text-align:center}
+.log-box{background:#050d18;border:1px solid var(--border2);border-radius:8px;padding:10px;height:300px;overflow-y:auto;font-family:ui-monospace,monospace;font-size:11.5px;color:#9ec2e6}
+.log-row{margin-bottom:4px;line-height:1.4;border-left:2px solid transparent;padding-left:7px}
+.l-ok{color:var(--mint);border-left-color:var(--mint)}
+.l-wait{color:var(--amber);border-left-color:var(--amber)}
+.l-deny,.l-dl{color:var(--red-soft);border-left-color:var(--red)}
+.l-kill{color:#ff8f9d;border-left-color:#ff4c65;font-weight:700}
+.l-rb{color:var(--cyan);border-left-color:var(--cyan);font-weight:700}
+.l-ai{color:var(--purple);border-left-color:var(--purple)}
+.l-info{color:#94b7d6;border-left-color:#294966}
+.log-t{color:#6f8fa9;margin-right:5px}
+@keyframes pulseRing{0%,100%{opacity:.95;stroke-width:2.8}50%{opacity:.35;stroke-width:4.8}}
+.pulse-dl{animation:pulseRing 1.2s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.pulse-dl{animation:none}}
+</style>
+</head>
+<body>
+<main>
+  <div class="head-row">
+    <div>
+      <div class="eyebrow">AGENTOS // ECHO-9 STATION · PHASE 4</div>
+      <h1>Resource Manager &amp; Deadlock Lab</h1>
+      <p class="sub">Trace replay visualizer for Phase 4. Inspect pre-recorded reference scenarios or load <code>trace.json</code> files generated by your own C implementation (<code>./build/m4/test_p4_smoke --dump-trace traces</code>).</p>
+    </div>
+    <span class="src-badge" id="srcBadge">SOURCE: PRE-RECORDED DEMO</span>
+  </div>
+
+  <nav class="links" aria-label="Primary navigation">
+    <a href="/resources" class="active" aria-current="page">Resources &amp; Deadlock</a>
+    <a href="/station">Station View</a>
+    <a href="http://127.0.0.1:8765/" target="_blank" rel="noopener" title="Phase 1. Start it first: bash demo/run_demo.sh ollama">Mission Control ↗</a>
+    <a href="http://127.0.0.1:8765/processes" target="_blank" rel="noopener" title="Phase 1. Start it first: bash demo/run_demo.sh ollama">Process Monitor ↗</a>
+    <a href="http://127.0.0.1:8765/workbench" target="_blank" rel="noopener" title="Phase 1. Start it first: bash demo/run_demo.sh ollama">Workbench ↗</a>
+    <a href="http://127.0.0.1:8766/concurrency" target="_blank" rel="noopener" title="Phase 2. Start it first: python3 demo/concurrency_visualizer.py">Concurrency &amp; Lockdep ↗</a>
+    <a href="http://127.0.0.1:8767/scheduler" target="_blank" rel="noopener" title="Phase 3. Start it first: python3 demo/scheduler_visualizer.py">Scheduler ↗</a>
+  </nav>
+
+  <section class="panel" aria-label="Playback controls">
+    <div class="row" style="justify-content:space-between">
+      <div class="row">
+        <label class="ctl">Recording
+          <select id="recordingSel"></select>
+        </label>
+        <span class="policy-pill" id="policyPill">POLICY: AVOID_BANKER</span>
+      </div>
+      <div class="row">
+        <button class="mint" id="runBtn">▶ Run</button>
+        <button id="stepBtn">Step</button>
+        <button id="resetBtn">Reset</button>
+        <label class="file-btn">📂 Load trace.json<input type="file" id="traceFile" accept=".json,application/json"></label>
+        <button class="ghost" id="exitTraceBtn" style="display:none">✕ Exit Trace</button>
+      </div>
+    </div>
+    <div class="scrubber" id="scrubber">
+      <span id="scrubMeta">Frame 1 / 1</span>
+      <input type="range" id="scrubRange" min="0" max="0" value="0" aria-label="Trace frame scrubber">
+      <span id="scrubInfo" class="muted"></span>
+    </div>
+    <div class="err-banner" id="errBanner" role="alert">
+      <span id="errText"></span>
+      <button class="ghost" id="errClose">Dismiss</button>
+    </div>
+  </section>
+
+  <section class="metrics" aria-label="Key metrics">
+    <div class="metric-box"><label>Tick</label><strong id="mTick" class="st-blue">0</strong></div>
+    <div class="metric-box"><label>System State</label><strong id="mState" class="st-running">RUNNING</strong></div>
+    <div class="metric-box"><label>Completed</label><strong id="mComp" class="st-safe">0</strong></div>
+    <div class="metric-box"><label>Waiting</label><strong id="mWait" class="st-waiting">0</strong></div>
+    <div class="metric-box"><label>Denials</label><strong id="mDeny" class="st-unsafe">0</strong></div>
+    <div class="metric-box"><label>Victims (RB / Kill)</label><strong id="mVic">0 / 0</strong></div>
+    <div class="metric-box"><label>Conservation</label><strong id="mCons" class="st-safe">OK</strong></div>
+  </section>
+
+  <div class="grid-main">
+    <div>
+      <section class="panel">
+        <h2>
+          <span id="graphTitle">Resource Allocation Graph</span>
+          <span class="row" style="gap:6px">
+            <span id="graphStateBadge" class="badge b-active" style="display:none"></span>
+            <button class="ghost on" id="modeRag">RAG + Claim Edges</button>
+            <button class="ghost" id="modeWfg">Wait-For Graph (WFG)</button>
+          </span>
+        </h2>
+        <p class="muted" id="graphSub">Bipartite resource view: assignment edges (R → P), pending request edges (P → R), and future claim edges (P ⇢ R). Click or hover a node to inspect.</p>
+        <div class="svg-wrap">
+          <svg id="graphSvg" viewBox="0 0 760 360" role="img" aria-label="Resource allocation and wait-for graph"></svg>
+          <div class="inspect-bar" id="inspectBar"><span>Hover or click any agent or resource node to inspect edges and vector counts.</span><span class="muted">Click again to unlock focus</span></div>
+        </div>
+        <div class="legend" id="graphLegend">
+          <span class="leg-rag"><i class="line" style="background:var(--blue)"></i>Assign R→P</span>
+          <span class="leg-rag"><i class="line" style="background:var(--amber)"></i>Request P→R</span>
+          <span class="leg-rag"><i class="dash"></i>Claim P⇢R</span>
+          <span class="leg-wfg" style="display:none"><i class="line" style="background:var(--blue)"></i>Waits-For Pi→Pj</span>
+          <span class="leg-wfg" style="display:none"><i class="line" style="background:var(--red)"></i>Deadlock Edge</span>
+          <span><i class="dot" style="background:#163b5e;border:2px solid var(--blue)"></i>Active</span>
+          <span><i class="dot" style="background:#3b2b10;border:2px solid var(--amber)"></i>Waiting</span>
+          <span><i class="dot" style="background:#0d3844;border:2px solid var(--cyan)"></i>TX Reversible</span>
+          <span><i class="dot" style="background:#371b45;border:2px solid var(--purple)"></i>AI Tainted</span>
+          <span><i class="dot" style="background:#4a141f;border:2px solid var(--red)"></i>Deadlock</span>
+          <span><i class="dot" style="background:#1d2633;border:2px solid #5c6f82"></i>Zombie</span>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>
+          <span>Allocation Matrix &amp; Safe Sequence Witness</span>
+          <span class="muted" id="matrixMeta"></span>
+        </h2>
+        <div class="pill-row" id="resStrip"></div>
+        <div class="tbl-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Agent (PID)</th>
+                <th>Crit</th>
+                <th>State</th>
+                <th>Alloc</th>
+                <th>Max</th>
+                <th>Need</th>
+                <th>Req</th>
+              </tr>
+            </thead>
+            <tbody id="matrixBody"></tbody>
+          </table>
+        </div>
+        <div class="stepper" id="bankerBox">
+          <div class="stepper-head">
+            <strong id="stepperTitle" style="color:var(--blue-soft)">Safe Sequence Replay (From Trace)</strong>
+            <span class="row" id="seqNav" style="gap:6px">
+              <button class="ghost" id="seqPrev">‹ Prev</button>
+              <button class="ghost" id="seqNext">Next ›</button>
+            </span>
+          </div>
+          <div class="seq-steps" id="seqSteps"></div>
+          <div class="step-detail" id="stepDetail"></div>
+        </div>
+      </section>
+    </div>
+
+    <div>
+      <section class="panel">
+        <h2>
+          <span>Deadlock &amp; Recovery Inspector</span>
+          <span class="muted" id="vicMeta">From trace</span>
+        </h2>
+        <div class="formula">Reference formula (handout §4.5):<br>cost(p) = 100·crit + 10·work + 500·v_cnt − 25·held − 150·rb<br>tie: lower crit first, then higher pid</div>
+        <div class="victim-list" id="victimList"></div>
+      </section>
+
+      <section class="panel">
+        <h2>
+          <span>Event Ledger</span>
+          <span class="row" style="gap:5px">
+            <button class="ghost on" data-f="all">All</button>
+            <button class="ghost" data-f="dec">Decisions</button>
+            <button class="ghost" data-f="rec">Recovery</button>
+          </span>
+        </h2>
+        <div class="log-box" id="eventLog" role="log" aria-live="polite"></div>
+      </section>
+    </div>
+  </div>
+</main>
+<script src="sample_traces.js"></script>
+<script>
+"use strict";
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const vecAdd = (a,b) => a.map((v,i)=>v+(b[i]||0));
+const vecSub = (a,b) => a.map((v,i)=>Math.max(0,v-(b[i]||0)));
+const vecSum = a => a.reduce((s,v)=>s+v,0);
+const vecZero = a => a.every(v=>v===0);
+const vecFmt = a => "["+a.join(", ")+"]";
+const isSingleInstance = types => types.every(t=>t.total===1);
+
+const BUILTIN_RAW = (window.ECHO9_P4_TRACES && typeof window.ECHO9_P4_TRACES === "object")
+  ? window.ECHO9_P4_TRACES
+  : {};
+const BUILTIN_KEYS = Object.keys(BUILTIN_RAW);
+
+let activeTrace = null;
+let customTrace = false;
+let currentKey = BUILTIN_KEYS[0] || "";
+let frameIdx = 0;
+let seqStepIdx = 0;
+let graphMode = "rag";
+let logFilter = "all";
+let inspectedNode = null;
+let timer = null;
+
+// -------------------- Strict Trace Validation --------------------
+
+function showError(msg){
+  $("errText").textContent = msg;
+  $("errBanner").classList.add("show");
+}
+function clearError(){ $("errBanner").classList.remove("show"); }
+
+function requireInt(v, label, min = -2147483648){
+  if (typeof v !== "number" || !Number.isFinite(v) || !Number.isInteger(v) || v < min){
+    throw new Error(`Invalid integer for ${label}.`);
+  }
+  return Math.trunc(v);
+}
+function requireIntVec(arr, len, label, min = 0){
+  if (!Array.isArray(arr) || arr.length !== len){
+    throw new Error(`Invalid vector for ${label} (expected length ${len}).`);
+  }
+  return arr.map((v, i) => requireInt(v, `${label}[${i}]`, min));
+}
+const VALID_AGENT_STATES = new Set(["ACTIVE","WAITING","TERMINATED"]);
+
+function stateLabelFor(policy, label){
+  const l = String(label ?? "RUNNING");
+  return l === "SAFE" && !policy.startsWith("AVOID_") ? "RUNNING" : l;
+}
+
+function normalizeTraceJson(data){
+  if (!data || typeof data !== "object") throw new Error("Trace root must be a JSON object.");
+  if (!Array.isArray(data.types) || !data.types.length) throw new Error("Trace missing non-empty 'types' array.");
+  if (!Array.isArray(data.agents)) throw new Error("Trace missing 'agents' array.");
+  if (!Array.isArray(data.frames) || !data.frames.length) throw new Error("Trace missing non-empty 'frames' array.");
+  const nt = data.types.length;
+  const policy = String(data.policy ?? "UNKNOWN");
+  const types = data.types.map((t, idx)=>{
+    if (!t || typeof t !== "object") throw new Error(`Invalid types[${idx}].`);
+    return {
+      id: requireInt(t.id, `types[${idx}].id`, 0),
+      name: String(t.name ?? `R${idx}`),
+      total: requireInt(t.total, `types[${idx}].total`, 1),
+      order_rank: requireInt(t.order_rank, `types[${idx}].order_rank`, 0)
+    };
+  });
+  const agents = data.agents.map((a, idx)=>{
+    if (!a || typeof a !== "object") throw new Error(`Invalid agents[${idx}].`);
+    return {
+      pid: requireInt(a.pid, `agents[${idx}].pid`, 1),
+      name: String(a.name ?? `P${a.pid}`),
+      criticality: requireInt(a.criticality, `agents[${idx}].criticality`),
+      max: requireIntVec(a.max, nt, `agents[${idx}].max`, 0)
+    };
+  });
+  const frames = data.frames.map((f, fi)=>{
+    if (!f || typeof f !== "object") throw new Error(`Invalid frames[${fi}].`);
+    if (!Array.isArray(f.agents)) throw new Error(`frames[${fi}] missing 'agents' array.`);
+    const available = requireIntVec(f.available, nt, `frames[${fi}].available`, 0);
+    const fAgents = f.agents.map((fa, ai)=>{
+      if (!fa || typeof fa !== "object") throw new Error(`Invalid frames[${fi}].agents[${ai}].`);
+      const state = String(fa.state ?? "");
+      if (!VALID_AGENT_STATES.has(state)) throw new Error(`Invalid state in frames[${fi}].agents[${ai}].`);
+      return {
+        pid: requireInt(fa.pid, `frames[${fi}].agents[${ai}].pid`, 1),
+        state,
+        alloc: requireIntVec(fa.alloc, nt, `frames[${fi}].agents[${ai}].alloc`, 0),
+        req: requireIntVec(fa.req, nt, `frames[${fi}].agents[${ai}].req`, 0),
+        work_done: fa.work_done === undefined ? 0 : requireInt(fa.work_done, `frames[${fi}].agents[${ai}].work_done`, 0),
+        victim_count: fa.victim_count === undefined ? 0 : requireInt(fa.victim_count, `frames[${fi}].agents[${ai}].victim_count`, 0),
+        reversible: Boolean(fa.reversible),
+        tainted: Boolean(fa.tainted)
+      };
+    });
+    const safe_sequence = Array.isArray(f.safe_sequence)
+      ? f.safe_sequence.map((p, pi)=>requireInt(p, `frames[${fi}].safe_sequence[${pi}]`, 1))
+      : [];
+    const deadlocked = Array.isArray(f.deadlocked)
+      ? f.deadlocked.map((p, pi)=>requireInt(p, `frames[${fi}].deadlocked[${pi}]`, 1))
+      : [];
+    let recovery = null;
+    if (f.recovery !== undefined && f.recovery !== null){
+      const rc = f.recovery;
+      if (typeof rc !== "object" || !Array.isArray(rc.deadlocked)) throw new Error(`Invalid frames[${fi}].recovery.`);
+      recovery = {
+        victim: requireInt(rc.victim, `frames[${fi}].recovery.victim`, 0),
+        action: String(rc.action ?? ""),
+        computed_cost: requireInt(rc.computed_cost, `frames[${fi}].recovery.computed_cost`, -Infinity),
+        deadlocked: rc.deadlocked.map((p, pi)=>requireInt(p, `frames[${fi}].recovery.deadlocked[${pi}]`, 1))
+      };
+    }
+    const events = Array.isArray(f.events)
+      ? f.events.map((ev, ei)=>{
+          if (!ev || typeof ev !== "object") throw new Error(`Invalid frames[${fi}].events[${ei}].`);
+          return {
+            type: String(ev.type ?? ""),
+            pid: ev.pid === undefined ? 0 : requireInt(ev.pid, `frames[${fi}].events[${ei}].pid`, 0),
+            detail: String(ev.detail ?? "")
+          };
+        })
+      : [];
+    return {
+      tick: requireInt(f.tick, `frames[${fi}].tick`, 0),
+      state_label: stateLabelFor(policy, f.state_label),
+      available,
+      agents: fAgents,
+      safe_sequence,
+      deadlocked,
+      recovery,
+      events
+    };
+  });
+  return {
+    schema_version: data.schema_version === undefined ? 1 : requireInt(data.schema_version, "schema_version", 1),
+    source: String(data.source ?? "custom"),
+    scenario: String(data.scenario ?? "trace"),
+    label: String(data.label ?? `${policy} · ${data.scenario ?? "trace"}`),
+    policy,
+    max_rollbacks: data.max_rollbacks_per_agent === undefined ? 2 : requireInt(data.max_rollbacks_per_agent, "max_rollbacks_per_agent", 0),
+    types,
+    agents,
+    frames
+  };
+}
+
+// -------------------- Pure Trace View Model --------------------
+
+function checkConservation(types, agents, available){
+  for (let r=0; r<types.length; r++){
+    let sum = available[r] || 0;
+    for (const a of agents) sum += a.alloc[r] || 0;
+    if (sum !== types[r].total) return false;
+  }
+  return true;
+}
+
+// Visual-only edge list for drawing WFG arrows (no cycle/SCC solver).
+function buildWfgEdges(types, agents){
+  const live = agents.filter(a=>a.state!=="TERMINATED");
+  const edges = [];
+  for (const a of live){
+    if (a.state !== "WAITING") continue;
+    for (const b of live){
+      if (a.pid === b.pid) continue;
+      const shared = [];
+      for (let r=0; r<types.length; r++){
+        if (a.req[r] > 0 && b.alloc[r] > 0) shared.push(r);
+      }
+      if (shared.length) edges.push({from:a.pid, to:b.pid, types:shared});
+    }
+  }
+  return edges;
+}
+
+function getViewModel(){
+  const td = activeTrace;
+  const f = td.frames[frameIdx];
+  const prev = frameIdx > 0 ? td.frames[frameIdx - 1] : null;
+  const specByPid = new Map(td.agents.map(a=>[a.pid, a]));
+  const types = td.types;
+  const mapAgents = list => list.map(fa=>{
+    const sp = specByPid.get(fa.pid) || {pid:fa.pid, name:"P"+fa.pid, criticality:0, max:types.map(()=>0)};
+    return {
+      pid: fa.pid, name: sp.name, criticality: sp.criticality, max: sp.max.slice(),
+      alloc: fa.alloc.slice(), req: fa.req.slice(),
+      state: fa.state, work_done: fa.work_done||0, victim_count: fa.victim_count||0,
+      reversible: !!fa.reversible, tainted: !!fa.tainted
+    };
+  });
+  const agents = mapAgents(f.agents);
+  const preRecoveryAgents = (prev && prev.tick === f.tick && prev.deadlocked.length)
+    ? mapAgents(prev.agents)
+    : null;
+
+  let completed = 0, denied = 0, vrb = 0, vkill = 0;
+  const allEv = [];
+  for (let i=0; i<=frameIdx; i++){
+    const fr = td.frames[i];
+    for (const e of fr.events){
+      if (e.type==="COMPLETE") completed++;
+      else if (e.type==="DENIED") denied++;
+      else if (e.type==="ROLLBACK") vrb++;
+      else if (e.type==="VICTIM_KILL") vkill++;
+      allEv.unshift({tick:fr.tick, type:e.type, pid:e.pid, detail:e.detail});
+    }
+  }
+
+  return {
+    sourceLabel: !customTrace
+      ? "SOURCE: PRE-RECORDED DEMO"
+      : td.source === "student_c_harness"
+        ? "SOURCE: STUDENT C TRACE"
+        : `SOURCE: LOADED TRACE (${td.source})`,
+    isCustom: customTrace,
+    policy: td.policy,
+    scenario: td.scenario,
+    maxRollbacks: td.max_rollbacks,
+    tick: f.tick,
+    types,
+    available: f.available.slice(),
+    agents,
+    preRecoveryAgents,
+    stateLabel: f.deadlocked.length ? "DEADLOCK" : f.state_label,
+    safeSeq: f.safe_sequence,
+    deadlocked: f.deadlocked,
+    recovery: f.recovery,
+    stats: {
+      completed,
+      waiting: agents.filter(a=>a.state==="WAITING").length,
+      denied,
+      victims_rb: vrb,
+      victims_kill: vkill
+    },
+    events: allEv.slice(0, 140)
+  };
+}
+
+// Replay steps of the safe_sequence ALREADY emitted in the trace (no Banker search).
+function replaySafeSequence(vm){
+  let work = vm.available.slice();
+  const byPid = new Map(vm.agents.map(a=>[a.pid, a]));
+  const steps = [{kind:"init", work:work.slice(), pid:null, need:null, alloc:null}];
+  for (const pid of vm.safeSeq){
+    const a = byPid.get(pid);
+    if (!a) continue;
+    const prevWork = work.slice();
+    const need = vecSub(a.max, a.alloc);
+    work = vecAdd(work, a.alloc);
+    steps.push({kind:"absorb", pid:a.pid, name:a.name, need, alloc:a.alloc.slice(), prevWork, work:work.slice()});
+  }
+  return steps;
+}
+
+// -------------------- Rendering --------------------
+
+function render(){
+  if (!activeTrace) return;
+  const vm = getViewModel();
+  const consOk = checkConservation(vm.types, vm.agents, vm.available);
+
+  const sb = $("srcBadge");
+  sb.textContent = vm.sourceLabel;
+  sb.className = "src-badge" + (vm.isCustom ? " trace" : "");
+  $("exitTraceBtn").style.display = vm.isCustom ? "inline-flex" : "none";
+  $("recordingSel").disabled = vm.isCustom;
+  $("policyPill").textContent = `POLICY: ${vm.policy}`;
+
+  $("scrubRange").max = String(activeTrace.frames.length - 1);
+  $("scrubRange").value = String(frameIdx);
+  $("scrubMeta").textContent = `Frame ${frameIdx+1} / ${activeTrace.frames.length} · tick ${vm.tick}`;
+  $("scrubInfo").textContent = `${vm.policy} · ${vm.scenario}`;
+
+  $("mTick").textContent = vm.tick;
+  const ms = $("mState");
+  ms.textContent = vm.stateLabel;
+  ms.className = vm.stateLabel==="SAFE"||vm.stateLabel==="DONE"?"st-safe"
+    : vm.stateLabel==="RECOVERED"?"st-recovered"
+    : vm.stateLabel==="RUNNING"?"st-running"
+    : vm.stateLabel==="DEADLOCK"||vm.stateLabel==="STALL"?"st-deadlock"
+    : vm.stateLabel==="WAITING"?"st-blue":"st-unsafe";
+  $("mComp").textContent = vm.stats.completed;
+  $("mWait").textContent = vm.stats.waiting;
+  $("mDeny").textContent = vm.stats.denied;
+  $("mVic").textContent = `${vm.stats.victims_rb} / ${vm.stats.victims_kill}`;
+  const mc = $("mCons");
+  mc.textContent = consOk ? "OK" : "ERR";
+  mc.className = consOk ? "st-safe" : "st-err";
+
+  renderGraph(vm);
+  renderMatrixAndStepper(vm);
+  renderVictims(vm);
+  renderLog(vm);
+}
+
+function renderGraph(vm){
+  const svg = $("graphSvg");
+  const W = 760;
+  const dlSet = new Set(vm.deadlocked || []);
+  const badge = $("graphStateBadge");
+  if (vm.stateLabel === "DEADLOCK" || vm.stateLabel === "STALL"){
+    badge.style.display = "inline-block"; badge.className = "badge b-dl"; badge.textContent = vm.stateLabel;
+  } else if (vm.stateLabel === "RECOVERED"){
+    badge.style.display = "inline-block"; badge.className = "badge b-rb"; badge.textContent = "RECOVERED";
+  } else if (vm.policy === "AVOID_CLAIM_RAG" && vm.stateLabel === "SAFE"){
+    badge.style.display = "inline-block"; badge.className = "badge b-tx"; badge.textContent = "CLAIM-RAG SAFE";
+  } else {
+    badge.style.display = "none";
+  }
+
+  const defs = `<defs>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#7cc4ff"/></marker>
+    <marker id="arrAmber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#ffcc8a"/></marker>
+    <marker id="arrCyan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#56e6f5"/></marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#ff5e73"/></marker>
+    <filter id="glowRed" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>`;
+
+  document.querySelectorAll(".leg-rag").forEach(el=>{ el.style.display = graphMode === "wfg" ? "none" : "inline-flex"; });
+  document.querySelectorAll(".leg-wfg").forEach(el=>{ el.style.display = graphMode === "wfg" ? "inline-flex" : "none"; });
+
+  if (graphMode === "wfg"){
+    $("graphTitle").textContent = "Wait-For Graph (WFG)";
+    $("graphSub").textContent = isSingleInstance(vm.types)
+      ? "Single-instance WFG: directed edge Pi → Pj means Pi waits for a resource held by Pj. Deadlock highlights come directly from the trace."
+      : "Multi-instance WFG: edges show current waiters vs holders; deadlock membership comes from Matrix §7.6.2 in the trace.";
+    const live = vm.agents;
+    const H = live.length > 6 ? 430 : 350;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    const cx = W/2, cy = H/2 + 6, rad = Math.min(cx - 120, cy - 58);
+    const pos = new Map();
+    live.forEach((a,i)=>{
+      const ang = -Math.PI/2 + (2*Math.PI*i)/Math.max(1, live.length);
+      pos.set(a.pid, [cx + rad*Math.cos(ang), cy + rad*Math.sin(ang)]);
+    });
+    const edges = buildWfgEdges(vm.types, vm.agents);
+    const edgeKeys = new Set(edges.map(e=>`${e.from}->${e.to}`));
+    const nr = live.length > 6 ? 21 : 25;
+    let body = `<rect x="0" y="0" width="${W}" height="${H}" fill="#050d18"/>`;
+    if (!edges.length){
+      body += `<text x="${W/2}" y="${H-16}" text-anchor="middle" fill="#6f8aa6" font-family="ui-monospace,monospace" font-size="11">No active wait-for dependencies in this frame.</text>`;
+    }
+    for (const e of edges){
+      const [x1,y1] = pos.get(e.from), [x2,y2] = pos.get(e.to);
+      const dx=x2-x1, dy=y2-y1, dist=Math.hypot(dx,dy)||1;
+      const nx=-dy/dist, ny=dx/dist;
+      const bow = edgeKeys.has(`${e.to}->${e.from}`) ? 44 : 18;
+      const sx=x1+(dx/dist)*(nr+3), sy=y1+(dy/dist)*(nr+3);
+      const ex=x2-(dx/dist)*(nr+5), ey=y2-(dy/dist)*(nr+5);
+      const mx=(sx+ex)/2+nx*bow, my=(sy+ey)/2+ny*bow;
+      const isDl = dlSet.has(e.from) && dlSet.has(e.to);
+      const col = isDl ? "#ff5e73" : "#7cc4ff";
+      const mark = isDl ? "url(#arrRed)" : "url(#arrBlue)";
+      const filt = isDl ? 'filter="url(#glowRed)"' : "";
+      const dim = inspectedNode && inspectedNode !== `P${e.from}` && inspectedNode !== `P${e.to}` ? 0.2 : 1;
+      body += `<path d="M${sx.toFixed(1)},${sy.toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)}" fill="none" stroke="${col}" stroke-width="${isDl?2.5:1.8}" opacity="${dim}" ${filt} marker-end="${mark}"/>`;
+      const lx=(sx+2*mx+ex)/4, ly=(sy+2*my+ey)/4;
+      const lbl = e.types.map(r=>"R"+(vm.types[r]?vm.types[r].id:r)).join(",");
+      const pw = Math.max(28, lbl.length * 6.5 + 10);
+      body += `<rect x="${(lx-pw/2).toFixed(1)}" y="${(ly-8).toFixed(1)}" width="${pw.toFixed(1)}" height="15" rx="4" fill="#071322" stroke="${col}" stroke-width="0.8" opacity="${dim}"/>`;
+      body += `<text x="${lx.toFixed(1)}" y="${(ly+3).toFixed(1)}" text-anchor="middle" fill="${col}" font-family="ui-monospace,monospace" font-size="9.5" opacity="${dim}">${esc(lbl)}</text>`;
+    }
+    for (const a of live){
+      const [x,y] = pos.get(a.pid);
+      body += drawAgentNodeSvg(a, x, y, nr, dlSet.has(a.pid), false);
+    }
+    svg.innerHTML = defs + body;
+    wireNodeEvents(svg, vm);
+    return;
+  }
+
+  $("graphTitle").textContent = "Resource Allocation Graph";
+  $("graphSub").textContent = "Bipartite view: solid blue assignment (R → P), solid amber request (P → R), dashed cyan claim (P ⇢ R). Click or hover a node to inspect.";
+
+  const nA = vm.agents.length, nR = vm.types.length;
+  const H = Math.max(330, nA > 6 ? nA * 46 + 44 : Math.max(nA, nR) * 76 + 52) + 26;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+
+  const aRadius = nA > 6 ? 17 : 22;
+  const ax = 158;
+  const rxLeft = 530, rw = 196, rh = nR > 5 ? 48 : 54;
+  const aPos = new Map(), rPos = new Map();
+
+  const aTop = 64, aBot = H - 36;
+  vm.agents.forEach((a,i)=>{
+    const y = nA === 1 ? H/2 : aTop + (i * (aBot - aTop)) / (nA - 1);
+    aPos.set(a.pid, [ax, y]);
+  });
+  const rTop = 64, rBot = H - 50;
+  vm.types.forEach((t,i)=>{
+    const y = nR === 1 ? H/2 : rTop + (i * (rBot - rTop)) / (nR - 1);
+    rPos.set(i, [rxLeft, y - rh/2, rw, rh, y]);
+  });
+
+  const hasAnyMax = vm.agents.some(a=>vecSum(a.max)>0);
+  const showClaims = hasAnyMax && (vm.policy === "AVOID_BANKER" || vm.policy === "AVOID_CLAIM_RAG");
+  let body = `<rect x="0" y="0" width="${W}" height="${H}" fill="#050d18"/>`;
+  body += `<text x="${ax}" y="18" text-anchor="middle" fill="#6f8aa6" font-family="ui-monospace,monospace" font-size="10.5" letter-spacing="1.5">AGENTS</text>`;
+  body += `<text x="${rxLeft+rw/2}" y="18" text-anchor="middle" fill="#6f8aa6" font-family="ui-monospace,monospace" font-size="10.5" letter-spacing="1.5">RESOURCES</text>`;
+
+  if (showClaims){
+    for (const a of vm.agents){
+      if (a.state==="TERMINATED") continue;
+      const [px,py] = aPos.get(a.pid);
+      for (let r=0;r<nR;r++){
+        const rem = Math.max(0, (a.max[r]||0) - (a.alloc[r]||0));
+        if (rem <= 0) continue;
+        if (a.state==="WAITING" && a.req[r] > 0) continue;
+        const [, , , , ry] = rPos.get(r);
+        const sx = px + aRadius + 2, sy = py + 5;
+        const ex = rxLeft - 4, ey = ry + 11;
+        const hi = !inspectedNode || inspectedNode===`P${a.pid}` || inspectedNode===`R${r}`;
+        body += `<path d="M${sx},${sy} C${sx+100},${sy} ${ex-100},${ey} ${ex},${ey}" fill="none" stroke="#56e6f5" stroke-width="1.3" stroke-dasharray="6 4" opacity="${hi?0.48:0.08}" marker-end="url(#arrCyan)"/>`;
+      }
+    }
+  }
+
+  for (const a of vm.agents){
+    if (a.state==="TERMINATED") continue;
+    const [px,py] = aPos.get(a.pid);
+    for (let r=0;r<nR;r++){
+      const q = a.alloc[r]||0;
+      if (q <= 0) continue;
+      const [, , , , ry] = rPos.get(r);
+      const sx = rxLeft - 2, sy = ry - 8;
+      const ex = px + aRadius + 4, ey = py - 7;
+      const isDl = dlSet.has(a.pid) && vm.agents.some(o=>dlSet.has(o.pid)&&o.state==="WAITING"&&o.req[r]>0);
+      const col = isDl ? "#ff5e73" : "#7cc4ff";
+      const mark = isDl ? "url(#arrRed)" : "url(#arrBlue)";
+      const filt = isDl ? 'filter="url(#glowRed)"' : "";
+      const hi = !inspectedNode || inspectedNode===`P${a.pid}` || inspectedNode===`R${r}`;
+      body += `<path d="M${sx},${sy} C${sx-96},${sy} ${ex+96},${ey} ${ex},${ey}" fill="none" stroke="${col}" stroke-width="${isDl?2.5:1.9}" opacity="${hi?0.92:0.12}" ${filt} marker-end="${mark}"/>`;
+      if (q > 1){
+        body += `<text x="${(sx+ex)/2 - 22}" y="${(sy+ey)/2 - 4}" text-anchor="middle" fill="${col}" font-family="ui-monospace,monospace" font-size="9.5" opacity="${hi?1:0.15}">×${q}</text>`;
+      }
+    }
+  }
+
+  for (const a of vm.agents){
+    if (a.state!=="WAITING") continue;
+    const [px,py] = aPos.get(a.pid);
+    for (let r=0;r<nR;r++){
+      const q = a.req[r]||0;
+      if (q <= 0) continue;
+      const [, , , , ry] = rPos.get(r);
+      const sx = px + aRadius + 2, sy = py + 2;
+      const ex = rxLeft - 4, ey = ry + 3;
+      const isDl = dlSet.has(a.pid);
+      const col = isDl ? "#ff5e73" : "#ffcc8a";
+      const mark = isDl ? "url(#arrRed)" : "url(#arrAmber)";
+      const filt = isDl ? 'filter="url(#glowRed)"' : "";
+      const hi = !inspectedNode || inspectedNode===`P${a.pid}` || inspectedNode===`R${r}`;
+      body += `<path d="M${sx},${sy} C${sx+115},${sy} ${ex-115},${ey} ${ex},${ey}" fill="none" stroke="${col}" stroke-width="${isDl?2.6:2.0}" opacity="${hi?0.96:0.14}" ${filt} marker-end="${mark}"/>`;
+      if (q > 1){
+        body += `<text x="${(sx+ex)/2 + 16}" y="${(sy+ey)/2 + 10}" text-anchor="middle" fill="${col}" font-family="ui-monospace,monospace" font-size="9.5" opacity="${hi?1:0.15}">×${q}</text>`;
+      }
+    }
+  }
+
+  for (const a of vm.agents){
+    const [px,py] = aPos.get(a.pid);
+    body += drawAgentNodeSvg(a, px, py, aRadius, dlSet.has(a.pid), true);
+  }
+
+  for (let r=0; r<nR; r++){
+    const t = vm.types[r];
+    const [bx,by,bw,bh] = rPos.get(r);
+    const avail = vm.available[r] || 0;
+    const alloc = t.total - avail;
+    const isDlR = vm.agents.some(a=>dlSet.has(a.pid) && (a.req[r]>0 || a.alloc[r]>0));
+    const stroke = isDlR ? "#ff5e73" : "#3f6a91";
+    const hi = !inspectedNode || inspectedNode===`R${r}`;
+    body += `<g class="node-hit" data-node="R${esc(r)}" opacity="${hi?1:0.45}">`;
+    body += `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="8" fill="#0d2238" stroke="${stroke}" stroke-width="${isDlR?2.2:1.5}"/>`;
+    body += `<text x="${bx+10}" y="${by+16}" fill="#e8f3ff" font-family="ui-monospace,monospace" font-size="11" font-weight="700">${esc(t.name)}</text>`;
+    body += `<text x="${bx+bw-10}" y="${by+16}" text-anchor="end" fill="#82a9cc" font-family="ui-monospace,monospace" font-size="9.5">r${esc(t.order_rank)}</text>`;
+    const maxDots = Math.min(t.total, 7);
+    for (let d=0; d<maxDots; d++){
+      const dx = bx + 14 + d * 12, dy = by + bh - 15;
+      const isAllocated = d < alloc;
+      body += `<circle cx="${dx}" cy="${dy}" r="4.2" fill="${isAllocated?"#7cc4ff":"#081523"}" stroke="${isAllocated?"#a7cefa":"#52789a"}" stroke-width="1.3"/>`;
+    }
+    if (t.total > 7){
+      body += `<text x="${bx + 14 + 7*12}" y="${by+bh-11.5}" fill="#7da6cc" font-family="ui-monospace,monospace" font-size="9">+${esc(t.total-7)}</text>`;
+    }
+    body += `<text x="${bx+bw-10}" y="${by+bh-11}" text-anchor="end" fill="${avail===0?"#ffcc8a":"#6fdfb0"}" font-family="ui-monospace,monospace" font-size="10" font-weight="700">${esc(avail)}/${esc(t.total)} free</text>`;
+    body += `</g>`;
+  }
+
+  svg.innerHTML = defs + body;
+  wireNodeEvents(svg, vm);
+}
+
+function drawAgentNodeSvg(a, x, y, r, isDl, sideLabel){
+  const isZ = a.state === "TERMINATED";
+  const isW = a.state === "WAITING";
+  let fill = "#163b5e", stroke = "#7cc4ff", txtCol = "#e8f4ff";
+  if (isZ){ fill = "#1d2633"; stroke = "#5c6f82"; txtCol = "#7d90a3"; }
+  else if (isDl){ fill = "#4a141f"; stroke = "#ff5e73"; txtCol = "#ffd7dc"; }
+  else if (isW){ fill = "#3b2b10"; stroke = "#ffcc8a"; txtCol = "#ffe8c2"; }
+  const hi = !inspectedNode || inspectedNode===`P${a.pid}`;
+  let s = `<g class="node-hit" data-node="P${esc(a.pid)}" opacity="${hi?1:0.35}">`;
+  if (isDl){
+    s += `<circle cx="${x}" cy="${y}" r="${r+6}" fill="none" stroke="#ff5e73" stroke-width="2.5" class="pulse-dl" filter="url(#glowRed)"/>`;
+  } else if (a.reversible && !a.tainted && !isZ){
+    s += `<circle cx="${x}" cy="${y}" r="${r+4.5}" fill="none" stroke="#56e6f5" stroke-width="2" stroke-dasharray="5 3"/>`;
+  }
+  s += `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`;
+  s += `<text x="${x}" y="${y+3.5}" text-anchor="middle" fill="${txtCol}" font-family="ui-monospace,monospace" font-size="${r<20?10:11}" font-weight="700">P${esc(a.pid)}</text>`;
+  if (a.tainted && !isZ){
+    s += `<circle cx="${x+r-2}" cy="${y-r+3}" r="6.5" fill="#4b2363" stroke="#d7b4ff" stroke-width="1.2"/>`;
+    s += `<text x="${x+r-2}" y="${y-r+6}" text-anchor="middle" fill="#f3e5ff" font-family="ui-monospace,monospace" font-size="6.8" font-weight="700">AI</text>`;
+  }
+  if (sideLabel){
+    s += `<text x="${x-r-10}" y="${y+3.5}" text-anchor="end" fill="${isZ?"#6e8093":"#d4e7f9"}" font-family="ui-monospace,monospace" font-size="11" font-weight="600">${esc(a.name)}</text>`;
+    const sub = isZ ? "zombie · 0 res" : a.reversible&&!a.tainted ? "TX rev." : a.tainted ? "AI tainted" : isDl ? "deadlock" : isW ? "waiting" : `crit ${a.criticality}`;
+    if (r >= 20){
+      s += `<text x="${x-r-10}" y="${y+16}" text-anchor="end" fill="${isDl?"#ff909e":a.reversible&&!a.tainted?"#56e6f5":a.tainted?"#d7b4ff":"#7f9db8"}" font-family="ui-monospace,monospace" font-size="9">${esc(sub)}</text>`;
+    }
+  } else {
+    s += `<text x="${x}" y="${y+r+13}" text-anchor="middle" fill="${isZ?"#6e8093":"#d4e7f9"}" font-family="ui-monospace,monospace" font-size="10">${esc(a.name)}</text>`;
+  }
+  s += `</g>`;
+  return s;
+}
+
+function wireNodeEvents(svg, vm){
+  const updateInspect = key => {
+    const bar = $("inspectBar");
+    if (!key){
+      bar.innerHTML = `<span>Hover or click any agent or resource node to inspect edges and vector counts.</span><span class="muted">Click again to unlock focus</span>`;
+      return;
+    }
+    if (key.startsWith("P")){
+      const pid = +key.slice(1);
+      const a = vm.agents.find(x=>x.pid===pid);
+      if (!a) return;
+      const need = vecSub(a.max, a.alloc);
+      bar.innerHTML = `<span><b style="color:var(--blue)">${esc(a.name)} (PID ${esc(a.pid)})</b> · ${esc(a.state)} · crit ${esc(a.criticality)} · alloc ${esc(vecFmt(a.alloc))} · need ${esc(vecFmt(need))} · req ${esc(vecFmt(a.req))}</span><span class="muted">work ${esc(a.work_done)} · v_cnt ${esc(a.victim_count)}${a.reversible&&!a.tainted?" · TX":""}${a.tainted?" · AI-TAINTED":""}</span>`;
+    } else {
+      const rid = +key.slice(1);
+      const t = vm.types[rid];
+      if (!t) return;
+      const avail = vm.available[rid]||0;
+      const ok = avail + vm.agents.reduce((s,a)=>s+(a.alloc[rid]||0),0) === t.total;
+      bar.innerHTML = `<span><b style="color:var(--mint)">R${esc(t.id)} ${esc(t.name)}</b> · rank ${esc(t.order_rank)} · total ${esc(t.total)} · free ${esc(avail)} · allocated ${esc(t.total-avail)}</span><span class="muted">conservation: ${ok ? "OK" : "ERR"}</span>`;
+    }
+  };
+  svg.querySelectorAll(".node-hit").forEach(el=>{
+    const key = el.dataset.node;
+    el.addEventListener("mouseenter", ()=>updateInspect(key));
+    el.addEventListener("click", ()=>{
+      inspectedNode = (inspectedNode === key) ? null : key;
+      renderGraph(vm);
+      updateInspect(inspectedNode);
+    });
+  });
+  updateInspect(inspectedNode);
+}
+
+function renderMatrixAndStepper(vm){
+  $("matrixMeta").textContent = `${vm.agents.length} agents × ${vm.types.length} types`;
+  $("resStrip").innerHTML = vm.types.map((t, r)=>{
+    const av = vm.available[r]||0;
+    return `<span class="res-chip ${av===0?"empty":""}"><span class="rk">R${esc(t.id)}·r${esc(t.order_rank)}</span> ${esc(t.name)}: <b>${esc(av)}/${esc(t.total)}</b></span>`;
+  }).join("");
+
+  const steps = replaySafeSequence(vm);
+  const clampedIdx = Math.min(seqStepIdx, steps.length - 1);
+  seqStepIdx = clampedIdx;
+  const activeStep = steps[clampedIdx];
+  const dlSet = new Set(vm.deadlocked||[]);
+
+  $("matrixBody").innerHTML = vm.agents.map(a=>{
+    const need = vecSub(a.max, a.alloc);
+    const isZ = a.state==="TERMINATED";
+    const isDl = dlSet.has(a.pid);
+    const isStepped = vm.safeSeq.length > 0 && activeStep && activeStep.pid === a.pid;
+    let badges = "";
+    if (isDl) badges += `<span class="badge b-dl">DEADLOCK</span> `;
+    else if (isZ) badges += `<span class="badge b-zombie">ZOMBIE</span>`;
+    else if (a.state==="WAITING") badges += `<span class="badge b-wait">WAITING</span> `;
+    else badges += `<span class="badge b-active">ACTIVE</span> `;
+    if (!isZ && a.reversible && !a.tainted) badges += `<span class="badge b-tx">TX</span> `;
+    if (!isZ && a.tainted) badges += `<span class="badge b-taint">TAINT</span>`;
+    const cls = isDl ? "row-dl" : isStepped ? "row-step" : isZ ? "row-zombie" : "";
+    return `<tr class="${cls}">
+      <td><strong>${esc(a.name)}</strong> <span class="muted">(P${esc(a.pid)})</span></td>
+      <td>${esc(a.criticality)}</td>
+      <td>${badges}</td>
+      <td class="vec ${vecZero(a.alloc)?"zero":""}">${esc(vecFmt(a.alloc))}</td>
+      <td class="vec ${vecZero(a.max)?"zero":""}">${esc(vecFmt(a.max))}</td>
+      <td class="vec ${vecZero(need)?"zero":""}">${esc(vecFmt(need))}</td>
+      <td class="vec ${vecZero(a.req)?"zero":"req"}">${esc(vecFmt(a.req))}</td>
+    </tr>`;
+  }).join("");
+
+  const titleEl = $("stepperTitle");
+  $("seqNav").style.display = vm.safeSeq.length > 0 ? "inline-flex" : "none";
+  if (vm.safeSeq.length > 0){
+    const seqText = vm.safeSeq.map(p=>"P"+p).join(" → ");
+    titleEl.textContent = `Trace Safe Sequence: ${seqText}`;
+    titleEl.style.color = "var(--mint)";
+    $("seqSteps").innerHTML = steps.map((st, idx)=>{
+      const lbl = idx === 0 ? `Init Work ${vecFmt(st.work)}` : `${idx}. P${st.pid}`;
+      return `<button class="step-btn ${idx===clampedIdx?"active":idx<clampedIdx?"done":""}" data-si="${idx}">${esc(lbl)}</button>`;
+    }).join("") + `<span class="badge b-active" style="margin-left:4px;background:#103b2e;color:var(--mint);border-color:#2f9d7a">FROM TRACE</span>`;
+    $("seqSteps").querySelectorAll(".step-btn").forEach(btn=>{
+      btn.addEventListener("click", ()=>{ seqStepIdx = +btn.dataset.si; renderMatrixAndStepper(vm); });
+    });
+    if (clampedIdx === 0){
+      $("stepDetail").textContent = `Step 0 · Work = Available = ${vecFmt(activeStep.work)}  (replaying witness emitted in trace)`;
+    } else {
+      $("stepDetail").textContent = `Step ${clampedIdx} · ${activeStep.name} (P${activeStep.pid}): Need ${vecFmt(activeStep.need)} ≤ Work ${vecFmt(activeStep.prevWork)}  ⇒  Work + Alloc ${vecFmt(activeStep.alloc)} = ${vecFmt(activeStep.work)}`;
+    }
+    return;
+  }
+
+  titleEl.style.color = vm.stateLabel === "UNSAFE" ? "var(--amber)" : "var(--blue-soft)";
+  titleEl.textContent = "Trace Safety / Detection Summary";
+  $("seqSteps").innerHTML = `<span class="muted">No safe_sequence vector in this frame.</span>`;
+  $("stepDetail").textContent = vm.deadlocked.length
+    ? `Available: ${vecFmt(vm.available)} · Deadlocked set reported by trace: [${vm.deadlocked.map(p=>"P"+p).join(", ")}]`
+    : `Policy: ${vm.policy} · State: ${vm.stateLabel} · Available: ${vecFmt(vm.available)}`;
+}
+
+function renderVictims(vm){
+  const list = $("victimList");
+  const meta = $("vicMeta");
+
+  if (vm.recovery){
+    const rc = vm.recovery;
+    const srcAgents = vm.preRecoveryAgents || vm.agents;
+    const byPid = new Map(srcAgents.map(a=>[a.pid, a]));
+    const pids = Array.from(new Set([rc.victim, ...(rc.deadlocked || [])])).filter(p=>p>0);
+    meta.textContent = `Recovered · ${rc.action}`;
+    list.innerHTML = pids.map(pid=>{
+      const a = byPid.get(pid) || {pid, name:"P"+pid, criticality:0, work_done:0, victim_count:0, alloc:[], reversible:false, tainted:false};
+      const isWin = pid === rc.victim;
+      const cls = isWin ? (rc.action==="ROLLBACK" ? "chosen-rb" : "chosen-kill") : "";
+      const tag = isWin
+        ? (rc.action==="ROLLBACK" ? `<span class="badge b-rb">TX ROLLBACK</span>` : `<span class="badge b-kill">TERMINATED</span>`)
+        : a.tainted ? `<span class="badge b-taint">AI TAINTED</span>`
+        : a.reversible ? `<span class="badge b-tx">TX REV</span>`
+        : `<span class="badge b-active">SURVIVOR</span>`;
+      const held = vecSum(a.alloc);
+      return `<div class="victim-card ${cls}">
+        <div class="victim-top"><span><strong>${esc(a.name)}</strong> (P${esc(a.pid)})</span><span>${tag}</span></div>
+        <div class="victim-math">crit=${esc(a.criticality)} · work=${esc(a.work_done)} · v_cnt=${esc(a.victim_count)} · held=${esc(held)}${a.tainted?" · tainted":""}${a.reversible&&!a.tainted?" · rev":""}</div>
+        ${isWin ? `<div class="victim-math" style="color:#fff;margin-top:4px">Engine reported cost = <strong>${esc(rc.computed_cost)}</strong> · action = <strong>${esc(rc.action)}</strong></div>` : ""}
+      </div>`;
+    }).join("");
+    return;
+  }
+
+  if (vm.deadlocked.length){
+    const dlSet = new Set(vm.deadlocked);
+    const stuck = vm.agents.filter(a=>dlSet.has(a.pid));
+    meta.textContent = `Deadlocked (${stuck.length})`;
+    list.innerHTML = stuck.map(a=>{
+      const tag = a.tainted ? `<span class="badge b-taint">AI TAINTED</span>`
+        : a.reversible ? `<span class="badge b-tx">TX REV</span>`
+        : `<span class="badge b-dl">DEADLOCKED</span>`;
+      return `<div class="victim-card">
+        <div class="victim-top"><span><strong>${esc(a.name)}</strong> (P${esc(a.pid)})</span><span>${tag}</span></div>
+        <div class="victim-math">crit=${esc(a.criticality)} · work=${esc(a.work_done)} · v_cnt=${esc(a.victim_count)} · held=${esc(vecSum(a.alloc))} · req=${esc(vecFmt(a.req))}</div>
+      </div>`;
+    }).join("");
+    return;
+  }
+
+  meta.textContent = "From trace";
+  list.innerHTML = `<div class="victim-empty">State is <strong>${esc(vm.stateLabel)}</strong> — no deadlock or recovery plan in this frame. Step to a <code>DEADLOCK</code>/<code>RECOVERED</code> frame or load your own <code>trace.json</code>.</div>`;
+}
+
+function renderLog(vm){
+  const box = $("eventLog");
+  let evs = vm.events;
+  if (logFilter === "dec"){
+    evs = evs.filter(e=>["GRANT","WAIT","WAKE","DENIED","RELEASE","COMPLETE","AI_WAIT"].includes(e.type));
+  } else if (logFilter === "rec"){
+    evs = evs.filter(e=>["VICTIM_KILL","ROLLBACK","DEADLOCK","STALL","CANCEL","DENIED"].includes(e.type));
+  }
+  if (!evs.length){
+    box.innerHTML = `<div class="muted" style="padding:8px">No events match this filter yet.</div>`;
+    return;
+  }
+  box.innerHTML = evs.map(e=>{
+    const c = e.type==="VICTIM_KILL" ? "l-kill"
+      : e.type==="ROLLBACK" ? "l-rb"
+      : e.type==="DENIED"||e.type==="CANCEL"||e.type==="STALL" ? "l-deny"
+      : e.type==="WAIT" ? "l-wait"
+      : e.type==="AI_WAIT" ? "l-ai"
+      : e.type==="GRANT"||e.type==="WAKE"||e.type==="COMPLETE" ? "l-ok"
+      : "l-info";
+    return `<div class="log-row ${c}"><span class="log-t">[t=${esc(e.tick)}]</span><strong>${esc(e.type)}</strong> P${esc(e.pid)} · ${esc(e.detail)}</div>`;
+  }).join("");
+}
+
+// -------------------- Playback & Controls --------------------
+
+function stopRun(){
+  if (timer){ clearInterval(timer); timer = null; }
+  $("runBtn").textContent = "▶ Run";
+}
+
+function stepFrame(){
+  if (!activeTrace) return;
+  if (frameIdx < activeTrace.frames.length - 1){
+    frameIdx++;
+    seqStepIdx = 0;
+    render();
+  } else {
+    stopRun();
+  }
+}
+
+function toggleRun(){
+  if (timer){ stopRun(); return; }
+  if (!activeTrace) return;
+  if (frameIdx >= activeTrace.frames.length - 1) frameIdx = 0;
+  $("runBtn").textContent = "❚❚ Pause";
+  timer = setInterval(stepFrame, 850);
+}
+
+function selectBuiltin(key){
+  if (!BUILTIN_RAW[key]) key = BUILTIN_KEYS[0];
+  if (!key){
+    showError("Missing sample_traces.js. Run python3 demo/resource_visualizer.py or load a trace.json file.");
+    return;
+  }
+  stopRun();
+  clearError();
+  currentKey = key;
+  customTrace = false;
+  activeTrace = normalizeTraceJson(BUILTIN_RAW[key]);
+  frameIdx = 0;
+  seqStepIdx = 0;
+  inspectedNode = null;
+  $("recordingSel").value = key;
+  render();
+}
+
+function loadCustomTrace(data){
+  const normalized = normalizeTraceJson(data);
+  stopRun();
+  clearError();
+  customTrace = true;
+  activeTrace = normalized;
+  frameIdx = 0;
+  seqStepIdx = 0;
+  inspectedNode = null;
+  render();
+}
+
+// Populate recording dropdown
+const recSel = $("recordingSel");
+for (const k of BUILTIN_KEYS){
+  const opt = document.createElement("option");
+  opt.value = k;
+  opt.textContent = BUILTIN_RAW[k].label || k;
+  recSel.appendChild(opt);
+}
+
+$("runBtn").onclick = toggleRun;
+$("stepBtn").onclick = stepFrame;
+$("resetBtn").onclick = ()=>{ stopRun(); frameIdx = 0; seqStepIdx = 0; render(); };
+$("recordingSel").onchange = e=>selectBuiltin(e.target.value);
+$("exitTraceBtn").onclick = ()=>selectBuiltin(currentKey);
+$("modeRag").onclick = ()=>{
+  graphMode = "rag";
+  $("modeRag").classList.add("on"); $("modeWfg").classList.remove("on");
+  render();
+};
+$("modeWfg").onclick = ()=>{
+  graphMode = "wfg";
+  $("modeWfg").classList.add("on"); $("modeRag").classList.remove("on");
+  render();
+};
+$("seqPrev").onclick = ()=>{ if (seqStepIdx > 0){ seqStepIdx--; renderMatrixAndStepper(getViewModel()); } };
+$("seqNext").onclick = ()=>{ seqStepIdx++; renderMatrixAndStepper(getViewModel()); };
+$("scrubRange").oninput = e=>{ stopRun(); frameIdx = +e.target.value; seqStepIdx = 0; render(); };
+$("errClose").onclick = clearError;
+$("traceFile").onchange = e=>{
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ()=>{
+    try { loadCustomTrace(JSON.parse(String(reader.result))); }
+    catch(err){ showError("Failed to load trace.json: " + (err.message || err)); }
+    e.target.value = "";
+  };
+  reader.onerror = ()=>{ showError("Could not read selected file."); e.target.value = ""; };
+  reader.readAsText(file);
+};
+document.querySelectorAll("[data-f]").forEach(btn=>{
+  btn.addEventListener("click", ()=>{
+    document.querySelectorAll("[data-f]").forEach(b=>b.classList.remove("on"));
+    btn.classList.add("on");
+    logFilter = btn.dataset.f;
+    renderLog(getViewModel());
+  });
+});
+
+// Optional URL params: ?trace=banker_reactor&frame=2&view=rag|wfg
+const P = new URLSearchParams(location.search);
+if (P.get("view") === "wfg"){ graphMode = "wfg"; $("modeWfg").classList.add("on"); $("modeRag").classList.remove("on"); }
+const initKey = P.get("trace") || P.get("scenario") || "banker_reactor";
+selectBuiltin(BUILTIN_RAW[initKey] ? initKey : BUILTIN_KEYS[0]);
+const preFrame = +(P.get("frame") || P.get("tick") || 0);
+if (activeTrace && preFrame > 0){
+  frameIdx = Math.min(preFrame, activeTrace.frames.length - 1);
+  render();
+}
+</script>
+</body>
+</html>
