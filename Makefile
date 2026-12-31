@@ -196,7 +196,7 @@ $(M4_BUILD_DIR)/test_p4_contract: $(M4_BUILD_DIR)/test_p4_contract.o $(M4_LIB)
 $(M4_BUILD_DIR)/test_p4_smoke: $(M4_BUILD_DIR)/test_p4_smoke.o $(M4_RES_OBJECTS) $(M4_LIB)
 	$(CC) $^ $(M4_LDFLAGS) -o $@
 
-# P3+P4 integration bridge: deliberately omits harness_cpu.o and harness_res.o.
+# P3+P4 integration bridge (make crisis-m4).
 $(M4_BUILD_DIR)/crisis_p3p4: $(M4_BUILD_DIR)/p4_p3_bridge.o $(M4_RES_OBJECTS) $(M4_SCHED_OBJECTS) $(M4_M2_OBJECTS)
 	$(CC) $^ $(M4_LDFLAGS) -o $@
 

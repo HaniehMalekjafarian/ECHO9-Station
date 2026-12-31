@@ -1,19 +1,16 @@
 /*
  * AgentOS P4 — Dual-mode resource harness (INSTRUCTOR-OWNED, DO NOT MODIFY).
  *
- * Provides:
- *   1. Strict upfront workload & script validation (valid_input / valid_script).
- *   2. Independent 7-point invariant auditor (conservation, zombie zero-hold,
- *      ACTIVE/WAITING request consistency, Banker safety, Claim-RAG acyclicity,
- *      and post-rollback clean state verification).
- *   3. hres_run_controlled(): deterministic logical-clock execution across real
- *      P2 threads using a coordinator mutex/condvar handoff.
- *   4. hres_run_live(): concurrent real-pthread execution across up to 64 P2
- *      threads with monitor-driven deadlock detection and cancel storms.
- *   5. Optional streaming JSON trace output (hres_set_trace_file).
+ * Drives YOUR resource manager (src/res_*.c) on top of real P2 threads,
+ * mutexes, and transaction journals in two modes:
+ *   - hres_run_controlled(): deterministic logical-clock execution with a
+ *     coordinator mutex/condvar handoff and optional JSON trace export.
+ *   - hres_run_live(): concurrent real-pthread execution across up to 64
+ *     threads with monitor-driven deadlock detection and cancel storms.
  *
- * Pure standard C11 + POSIX pthreads (zero sleep/usleep/nanosleep calls,
- * zero Linux-only headers).
+ * Enforces the frozen Phase 4 invariants after every step (conservation,
+ * zero-resource zombies, ACTIVE/WAITING request consistency, safe-sequence
+ * witness verification under AVOID_BANKER, and clean post-rollback state).
  */
 #define _GNU_SOURCE
 #include "harness_res.h"

@@ -1,22 +1,17 @@
 /*
- * AgentOS P4 — Non-gating P3+P4 Reactor Crisis integration bridge.
+ * AgentOS P4 — P3+P4 Reactor Crisis integration bridge (INSTRUCTOR-OWNED, DO NOT MODIFY).
  *
- * Links directly against the student's src/res_*.c, src/sched_*.c, and Phase 2
- * runtime (deliberately omitting harness_cpu.o and harness_res.o). Defines
- * hcpu_migrate(), hcpu_now(), and hres_now() locally without touching any
- * frozen P1-P3 or P4 contract header.
+ * Connects YOUR Phase 3 scheduler (src/sched_*.c), YOUR Phase 4 resource
+ * manager (src/res_*.c), and your Phase 2 runtime on a 4-CPU station deck.
  *
- * Scene A (Scenario 8 — p3_p4_priority_inversion):
- *   Low-priority NORMAL task holds POWER_UNIT(1), 4 medium FIFO(50) Scrubbers
- *   run finite C12 bursts across all 4 CPUs, and high-priority DEADLINE Life
- *   Support blocks on POWER_UNIT(1) via WAIT_LOCK + DEQ_SLEEP (no sched_pi_boost),
- *   measuring exact logical-resource inversion_delay_ticks.
+ * Scene A: logical-resource priority inversion (Scenario 8) — a low-priority
+ * NORMAL task holds POWER_UNIT(1) while four FIFO(50) scrubbers occupy the
+ * CPUs and a DEADLINE Life Support task blocks on POWER_UNIT(1).
  *
- * Scene B (4-Core Reactor Deadlock & Live Recovery):
- *   4 scheduled tasks across 4 CPUs form a cyclic 4-way resource deadlock
- *   under RES_POLICY_DETECT_RECOVER; the bridge detects the cycle, selects and
- *   terminates the lowest-cost victim, dequeues it, wakes survivors, and
- *   verifies Available == Total upon completion.
+ * Scene B: 4-core reactor deadlock & live recovery — four scheduled tasks
+ * form a cyclic resource deadlock under RES_POLICY_DETECT_RECOVER; the bridge
+ * detects the cycle, terminates the selected victim, wakes the survivors, and
+ * verifies that every resource is returned on exit.
  */
 #define _GNU_SOURCE
 #include <pthread.h>
